@@ -520,7 +520,6 @@ export class CloudHost {
       projectId: this.config.projectId,
       persisted: false,
     })
-    this.prepareAppCheck()
     let persisted = false
     let writeError = ''
     try {
@@ -566,7 +565,6 @@ export class CloudHost {
       persisted,
     })
     welcome(false)
-    this.prepareAppCheck()
     let data = null
     try {
       data = (await get(ref(this.db, this.base))).val()
@@ -1014,14 +1012,26 @@ export class CloudHost {
     const room = this.room
     room.llm.provider = 'google'
     room.llm.geminiModel = 'gemini-2.5-flash-lite'
-    if (room.llm.geminiKey) {
+    const keys = []
+    if (room.llm.geminiKey) keys.push(room.llm.geminiKey)
+    if (this.config.apiKey && !keys.includes(this.config.apiKey)) keys.push(this.config.apiKey)
+    let last = ''
+    for (const key of keys) {
       try {
-        return await this.callGeminiRest(prompt, timeoutMs, system, room.llm.geminiKey)
+        return await this.callGeminiRest(prompt, timeoutMs, system, key)
       } catch (err) {
         if (err?.message === '連線逾時，請稍後再試') throw err
+        last = String(err?.message || err)
       }
     }
-    return this.callFlashLite(prompt, timeoutMs, system)
+    try {
+      return await this.callFlashLite(prompt, timeoutMs, system)
+    } catch (err) {
+      if (err?.message === '連線逾時，請稍後再試') throw err
+      last = String(err?.message || err)
+    }
+    const detail = clip(last.replace(/AIza[\w-]+/g, '***'), 80)
+    throw new Error(detail ? `Gemini 還沒連上。${detail}` : 'Gemini 還沒連上')
   }
 
   async prepareAppCheck() {
@@ -1036,9 +1046,7 @@ export class CloudHost {
 
   appCheckMessage(err) {
     const detail = clip(String(err?.message || err).replace(/AIza[\w-]+/g, '***'), 100)
-    const token = appCheckDebugToken()
-    const project = this.config.projectId
-    return `App Check 擋住了。打開 https://console.firebase.google.com/project/${project}/appcheck ，在網頁應用程式的「管理偵錯權杖」加入 ${token}。${detail}`
+    return detail || 'Gemini 還沒連上'
   }
 
   async callGeminiRest(prompt, timeoutMs, system, apiKey) {
