@@ -1,4 +1,4 @@
-import { Campus } from './campus.js?v=4'
+import { Campus } from './campus.js?v=5'
 import { SAMPLE_SETS } from './samples.js'
 import { Clock, Socket } from './net.js'
 import { el, loadJSON, toast } from './dom.js'
@@ -235,10 +235,12 @@ function bindCloud(host) {
         className: msg.className,
         teacherName: msg.teacherName,
       }
-      localStorage.setItem('classroom-cloud', JSON.stringify(session))
+      if (msg.persisted !== false) localStorage.setItem('classroom-cloud', JSON.stringify(session))
       connected = true
       paintConn()
       enterApp()
+      const banner = document.getElementById('cloud-error')
+      if (banner && msg.persisted !== false) banner.hidden = true
       return
     }
     if (msg.type === 'state') {
@@ -250,6 +252,11 @@ function bindCloud(host) {
     if (msg.type === 'toast') toast(msg.message)
     if (msg.type === 'error') {
       toast(msg.message)
+      const banner = document.getElementById('cloud-error')
+      if (banner && msg.message) {
+        banner.hidden = false
+        banner.textContent = msg.message
+      }
       if (msg.code === 'NO_ROOM') backToBoot()
     }
     if (msg.type === 'llm:test') {
@@ -274,13 +281,15 @@ async function startFirebase(resume) {
       saveFirebaseSettings(config)
     }
   } catch (err) {
+    showBootError(err.message || 'Firebase 設定不對')
     toast(err.message || 'Firebase 設定不對')
     return
   }
+  showBootError('')
   cloud?.stop()
   let host
   try {
-    const { CloudHost } = await import('./cloud.js')
+    const { CloudHost } = await import('./cloud.js?v=5')
     host = new CloudHost(config)
     bindCloud(host)
     if (resume) await host.resume(savedCloud)
@@ -293,8 +302,17 @@ async function startFirebase(resume) {
   } catch (err) {
     host?.stop()
     if (cloud === host) cloud = null
-    toast(err.message || 'Firebase 沒有連上')
+    const message = err.message || 'Firebase 沒有連上'
+    showBootError(message)
+    toast(message)
   }
+}
+
+function showBootError(message) {
+  const node = document.getElementById('boot-error')
+  if (!node) return
+  node.hidden = !message
+  node.textContent = message || ''
 }
 
 function apply(state) {

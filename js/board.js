@@ -1,4 +1,4 @@
-import { Campus } from './campus.js?v=4'
+import { Campus } from './campus.js?v=5'
 import { readJoinKey } from './firebase-config.js'
 import { Clock, Socket } from './net.js'
 import { loadJSON, toast } from './dom.js'
@@ -33,7 +33,7 @@ if (cloudKey) {
   const clock = new Clock()
   const campus = new Campus(document.getElementById('campus'), clock)
   const stage = new StageView(document.getElementById('stage'), { mode: 'board', clock })
-  const { CloudWatch } = await import('./cloud.js')
+  const { CloudWatch } = await import('./cloud.js?v=5')
   const watch = new CloudWatch(cloudKey)
   watch.on((msg) => {
     if (msg.type === 'state') {

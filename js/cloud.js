@@ -420,11 +420,14 @@ export class CloudHost {
     room.googleToken = this.googleToken || ''
     this.room = room
     this.base = `campusQuiz/rooms/${code}`
+    let persisted = true
+    let writeError = ''
     try {
       await set(ref(db, `${this.base}/ownerUid`), this.uid)
       await update(ref(db, this.base), { createdAt: Date.now() })
     } catch (err) {
-      throw new Error(mapFirebaseError(err))
+      persisted = false
+      writeError = mapFirebaseError(err)
     }
     this.listen()
     this.emit({
@@ -435,8 +438,10 @@ export class CloudHost {
       className: room.className,
       teacherName: room.teacherName,
       projectId: this.config.projectId,
+      persisted,
     })
     this.publish()
+    if (writeError) this.emit({ type: 'error', message: writeError })
   }
 
   async resume(saved) {

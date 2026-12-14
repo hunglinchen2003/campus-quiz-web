@@ -18,7 +18,7 @@
     })()
   </script>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/app.css?v=4">
+  <link rel="stylesheet" href="css/app.css?v=5">
 </head>
 <body class="host booting">
   <div id="toast" class="toast" hidden role="status"></div>
@@ -42,6 +42,7 @@
         </label>
         <p class="hint">啟用 Google 登入、匿名登入和 Realtime Database，並發布 <a href="database.rules.json">database.rules.json</a>。這段設定只存在這台瀏覽器。同學用畫面上的連結加入。</p>
       </div>
+      <p id="boot-error" class="warn" hidden></p>
       <button class="btn accent" type="submit">建立校園</button>
       <button class="btn" id="resume-btn" type="button" hidden>回到剛才的課堂</button>
       <button class="btn" id="resume-cloud" type="button" hidden>回到 Firebase 課堂</button>
@@ -79,6 +80,7 @@
           <button type="button" data-tab="settings">設定</button>
         </div>
         <div class="drawer-body">
+          <p id="cloud-error" class="warn" hidden></p>
           <section data-panel="quiz">
             <div class="row-between">
               <h2>十題搶答</h2>
@@ -152,6 +154,6 @@
       </aside>
     </div>
   </div>
-  <script type="module" src="js/teacher.js?v=4"></script>
+  <script type="module" src="js/teacher.js?v=5"></script>
 </body>
 </html>
