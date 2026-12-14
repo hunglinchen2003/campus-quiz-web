@@ -130,7 +130,7 @@
             <div id="ollama-fields">
               <label>位址<input id="ollama-url" value="http://127.0.0.1:11434" spellcheck="false"></label>
               <label>模型<input id="ollama-model" value="qwen2.5" spellcheck="false"></label>
-              <p class="hint">請先在這台電腦啟動 Ollama，並執行 ollama pull qwen2.5。網頁版會直接連這個位址。</p>
+              <p class="hint">請先在這台電腦啟動 Ollama。網頁版會經由這台電腦上的校園搶答（localhost:4173）代連。</p>
             </div>
             <div id="gemini-fields" hidden>
               <label>API 金鑰<input id="gemini-key" type="password" autocomplete="off" placeholder="貼上後按儲存" spellcheck="false"></label>
@@ -151,6 +151,6 @@
           </section>
         </div>
       </aside>
-  <script type="module" src="js/teacher.js?v=16"></script>
+  <script type="module" src="js/teacher.js?v=17"></script>
 </body>
 </html>

@@ -1089,37 +1089,48 @@ export class CloudHost {
     }
   }
 
-  async callOllama(prompt, timeoutMs, system) {
+  ollamaTargets() {
+    const targets = []
+    const host = location.hostname
+    if (host === 'localhost' || host === '127.0.0.1') targets.push(apiUrl('api/ollama/chat'))
+    else targets.push('http://127.0.0.1:4173/api/ollama/chat')
+    return targets
+  }
+
+  async postOllamaProxy(target, messages, timeoutMs) {
     const room = this.room
-    const messages = []
-    if (system) messages.push({ role: 'system', content: system })
-    messages.push({ role: 'user', content: prompt })
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), timeoutMs)
     try {
-      let response
-      try {
-        response = await fetch(apiUrl('api/ollama/chat'), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: room.llm.ollamaUrl, model: room.llm.ollamaModel, messages }),
-          signal: controller.signal,
-        })
-      } catch (err) {
-        if (err.name === 'AbortError') throw err
-        return await this.callOllamaDirect(messages, timeoutMs)
-      }
-      if (response.status === 404) return await this.callOllamaDirect(messages, timeoutMs)
+      const response = await fetch(target, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: room.llm.ollamaUrl, model: room.llm.ollamaModel, messages }),
+        signal: controller.signal,
+      })
+      if (response.status === 404) return ''
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(data.error || '連不到這台電腦的 Ollama')
       if (!String(data.text || '').trim()) throw new Error('Ollama 沒有回覆')
       return data.text
     } catch (err) {
       if (err.name === 'AbortError') throw new Error('連線逾時，請稍後再試')
+      if (err instanceof TypeError || /Failed to fetch|NetworkError|Load failed/i.test(String(err?.message || err))) return ''
       throw err
     } finally {
       clearTimeout(timer)
     }
+  }
+
+  async callOllama(prompt, timeoutMs, system) {
+    const messages = []
+    if (system) messages.push({ role: 'system', content: system })
+    messages.push({ role: 'user', content: prompt })
+    for (const target of this.ollamaTargets()) {
+      const text = await this.postOllamaProxy(target, messages, timeoutMs)
+      if (text) return text
+    }
+    return this.callOllamaDirect(messages, timeoutMs)
   }
 
   async callOllamaDirect(messages, timeoutMs) {
