@@ -42,6 +42,7 @@ export class Socket {
     this.ws.onclose = () => {
       this.queue = []
       this.emit({ type: 'close' })
+      if (this.stopped) return
       this.timer = setTimeout(() => this.connect(), 900)
     }
     this.ws.onerror = () => {}

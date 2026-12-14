@@ -1,6 +1,6 @@
-import { Campus } from './campus.js?v=6'
+import { Campus } from './campus.js?v=7'
 import { SAMPLE_SETS } from './samples.js'
-import { Clock, Socket } from './net.js'
+import { Clock, Socket } from './net.js?v=7'
 import { el, loadJSON, toast } from './dom.js'
 import { StageView } from './widgets.js'
 import { loadFirebaseSettings, parseFirebaseConfig, readJoinKey, saveFirebaseSettings } from './firebase-config.js?v=2'
@@ -205,7 +205,8 @@ function enterApp() {
   if (latest) apply(latest)
 }
 
-function backToBoot() {
+function backToBoot(force) {
+  if (!force && session?.cloud) return
   entered = false
   editorTouched = false
   metaReady = false
@@ -249,7 +250,7 @@ function bindCloud(host) {
         className: msg.className,
         teacherName: msg.teacherName,
       }
-      if (msg.persisted !== false) localStorage.setItem('classroom-cloud', JSON.stringify(session))
+      localStorage.setItem('classroom-cloud', JSON.stringify(session))
       connected = true
       paintConn()
       enterApp()
@@ -272,7 +273,7 @@ function bindCloud(host) {
         banner.hidden = false
         banner.textContent = msg.message
       }
-      if (msg.code === 'NO_ROOM') backToBoot()
+      if (msg.code === 'NO_ROOM' && !session?.cloud) backToBoot()
     }
     if (msg.type === 'llm:test') {
       const node = document.getElementById('llm-test-result')
@@ -301,10 +302,11 @@ async function startFirebase(resume) {
     return
   }
   showBootError('')
+  sock.stop()
   cloud?.stop()
   let host
   try {
-    const { CloudHost } = await import('./cloud.js?v=6')
+    const { CloudHost } = await import('./cloud.js?v=7')
     host = new CloudHost(config)
     bindCloud(host)
     if (resume) await host.resume(savedCloud)
@@ -315,9 +317,18 @@ async function startFirebase(resume) {
       })
     }
   } catch (err) {
+    const message = err.message || 'Firebase 沒有連上'
+    if (entered && session?.cloud) {
+      const banner = document.getElementById('cloud-error')
+      if (banner) {
+        banner.hidden = false
+        banner.textContent = message
+      }
+      toast(message)
+      return
+    }
     host?.stop()
     if (cloud === host) cloud = null
-    const message = err.message || 'Firebase 沒有連上'
     showBootError(message)
     toast(message)
   }
@@ -381,7 +392,6 @@ function apply(state) {
   botBtn.textContent = hasBots ? '移除示範同學' : '加入 5 位示範同學'
   botBtn.disabled = state.phase === 'question' || state.phase === 'countdown' || state.phase === 'stats'
   paintPeople(state)
-  if (state.phase === 'countdown' && lastPhase !== 'countdown') document.body.classList.add('drawer-closed')
   lastPhase = state.phase
   if (session?.token) {
     localStorage.setItem('classroom-host', JSON.stringify({
@@ -488,7 +498,7 @@ document.getElementById('reauth-google').addEventListener('click', () => {
 document.getElementById('reset-round').addEventListener('click', () => sendHost({ type: 'host:reset' }))
 document.getElementById('new-room').addEventListener('click', () => {
   if (!confirm('這台電腦會離開現在的課堂。同學還在，但你會失去控制。確定嗎？')) return
-  backToBoot()
+  backToBoot(true)
 })
 document.getElementById('create-form').addEventListener('submit', (event) => {
   event.preventDefault()
@@ -501,7 +511,6 @@ document.getElementById('create-form').addEventListener('submit', (event) => {
   cloud = null
   session = null
   localStorage.removeItem('classroom-host')
-  enterApp()
   sock.send({
     type: 'host:create',
     className: document.getElementById('class-name').value,
@@ -574,7 +583,7 @@ sock.on((msg) => {
   if (msg.type === 'toast') toast(msg.message)
   if (msg.type === 'error') {
     toast(msg.message)
-    if (msg.code === 'NO_ROOM') backToBoot()
+    if (msg.code === 'NO_ROOM' && !session?.cloud) backToBoot()
   }
   if (msg.type === 'llm:test') {
     const node = document.getElementById('llm-test-result')
@@ -599,7 +608,7 @@ paintBootResume()
 function useWebVersion() {
   webOnly = true
   sock.stop()
-  if (entered && !session?.token && !session?.cloud) backToBoot()
+  if (entered && !session?.token && !session?.cloud) backToBoot(true)
   document.querySelector('.mode-pick').hidden = true
   showFlashLite(true)
   document.querySelector('input[name="host-mode"][value="firebase"]').checked = true

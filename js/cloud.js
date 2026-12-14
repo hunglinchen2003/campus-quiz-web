@@ -490,7 +490,10 @@ export class CloudHost {
       return
     }
     if (data?.ownerUid && data.ownerUid !== this.uid) {
-      this.emit({ type: 'error', message: '找不到這間 Firebase 課堂，或你不是建立的人', code: 'NO_ROOM' })
+      this.addBots(room)
+      this.listen()
+      this.publish()
+      this.emit({ type: 'error', message: '這間 Firebase 課堂不是這個 Google 帳號建立的。題庫控制台先留在這個畫面，可以重新建立或換帳號。' })
       return
     }
     if (data?.host) {
