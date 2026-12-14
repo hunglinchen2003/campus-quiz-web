@@ -1,7 +1,7 @@
-import { Campus, createPreview } from './campus.js'
+import { Campus, createPreview } from './campus.js?v=4'
 import { readJoinKey } from './firebase-config.js'
 import { apiUrl, pageUrl } from './site.js'
-import { COLORS, LOOKS, SKINS } from './looks.js'
+import { COLORS, GENDERS, HAIRS, SKINS } from './looks.js'
 import { Clock, Socket } from './net.js'
 import { loadJSON, toast } from './dom.js'
 import { createAudio } from './sound.js'
@@ -33,7 +33,7 @@ const nickForm = document.getElementById('nick-form')
 const joinCard = document.getElementById('join-card')
 const play = document.getElementById('play')
 const nickInput = document.getElementById('nick')
-const selected = { look: 'short', color: COLORS[0], skin: SKINS[0] }
+const selected = { gender: 'other', look: 'short', color: COLORS[0], skin: SKINS[0] }
 let code = pathCode()
 let token = ''
 let joined = false
@@ -58,9 +58,18 @@ function paintMute() {
 }
 
 function paintLooks() {
+  const genders = document.getElementById('genders')
   const skins = document.getElementById('skins')
   const colors = document.getElementById('colors')
   const looks = document.getElementById('looks')
+  genders.replaceChildren(...GENDERS.map((gender) => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = gender.label
+    button.className = gender.id === selected.gender ? 'on' : ''
+    button.addEventListener('click', () => { selected.gender = gender.id; paintLooks() })
+    return button
+  }))
   skins.replaceChildren(...SKINS.map((skin) => {
     const button = document.createElement('button')
     button.type = 'button'
@@ -79,11 +88,11 @@ function paintLooks() {
     button.addEventListener('click', () => { selected.color = color; paintLooks() })
     return button
   }))
-  looks.replaceChildren(...LOOKS.map((look) => {
+  looks.replaceChildren(...HAIRS.map((look) => {
     const button = document.createElement('button')
     button.type = 'button'
     button.className = look.id === selected.look ? 'on' : ''
-    button.append(createPreview({ look: look.id, color: selected.color, skin: selected.skin }))
+    button.append(createPreview({ look: look.id, color: selected.color, skin: selected.skin, gender: selected.gender }))
     const label = document.createElement('span')
     label.textContent = look.label
     button.append(label)

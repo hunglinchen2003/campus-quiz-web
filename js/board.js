@@ -1,4 +1,4 @@
-import { Campus } from './campus.js'
+import { Campus } from './campus.js?v=4'
 import { readJoinKey } from './firebase-config.js'
 import { Clock, Socket } from './net.js'
 import { loadJSON, toast } from './dom.js'

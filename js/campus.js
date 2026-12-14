@@ -91,7 +91,8 @@ function glide(from, to, now, start, duration = 1600) {
 
 function makePerson(opts) {
   const sprite = document.createElement('div')
-  sprite.className = `sprite look-${opts.look || 'short'}`
+  const gender = opts.gender === 'male' || opts.gender === 'female' || opts.gender === 'other' ? opts.gender : 'other'
+  sprite.className = `sprite look-${opts.look || 'short'} gender-${gender}`
   sprite.style.setProperty('--shirt', opts.color || '#3a7ca5')
   sprite.style.setProperty('--skin', opts.skin || '#f6d3b0')
   if (opts.look === 'teacher') sprite.style.setProperty('--hair', '#6d6a75')
@@ -99,6 +100,7 @@ function makePerson(opts) {
     <div class="leg l"></div><div class="leg r"></div>
     <div class="arm l"></div><div class="arm r"></div>
     <div class="torso"></div>
+    <div class="skirt"></div>
     <div class="head">
       <div class="hair"></div>
       <div class="lock l"></div><div class="lock r"></div>

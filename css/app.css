@@ -485,6 +485,17 @@ div.opt { cursor: default; }
 .eye.r { right: 5px; }
 .mouth { position: absolute; left: 7px; top: 13px; width: 6px; height: 3px; border-bottom: 2px solid #c46b6b; border-radius: 0 0 6px 6px; }
 @keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
+.skirt {
+  display: none; position: absolute; left: 3px; top: 30px; width: 28px; height: 14px;
+  background: var(--shirt); border: 2px solid var(--ink); border-radius: 2px 2px 12px 12px; z-index: 2;
+}
+.gender-female .skirt { display: block; }
+.gender-female .leg { top: 40px; height: 10px; }
+.gender-male .torso { width: 26px; left: 4px; border-radius: 5px 5px 3px 3px; }
+.gender-other .torso { border-radius: 5px; }
+.look-crop .hair { height: 7px; top: -1px; border-radius: 6px 6px 2px 2px; }
+.look-side .lock.l { display: block; height: 16px; top: 2px; }
+.look-side .hair { border-radius: 12px 5px 3px 3px; }
 .look-long .lock, .look-twin .pigtail, .look-bun .bun, .look-bow .bow, .look-cap .cap,
 .look-sport .band, .look-glasses .specs, .look-teacher .specs, .look-teacher .pointer { display: block; }
 .look-cap .hair { display: none; }
@@ -542,6 +553,12 @@ body.student .phone.joined[data-phase="countdown"] .campus { height: 108px; min-
 .play-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; background: var(--ink); color: var(--paper); }
 .play-bar small { display: block; opacity: .8; }
 #play #stage { flex: 1; min-height: 0; }
+.choices { display: flex; gap: 8px; margin: 4px 0 10px; }
+.choices button {
+  flex: 1; border: 2px solid var(--ink); border-radius: 999px; background: white;
+  color: var(--ink); font-weight: 800; padding: 8px 4px;
+}
+.choices button.on { background: var(--ink); color: var(--paper); }
 .swatches { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; }
 .swatches button { width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--ink); padding: 0; }
 .swatches button.on, .looks button.on { outline: 3px solid var(--coral); }

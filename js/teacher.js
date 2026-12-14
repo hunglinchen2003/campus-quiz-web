@@ -1,4 +1,4 @@
-import { Campus } from './campus.js'
+import { Campus } from './campus.js?v=4'
 import { SAMPLE_SETS } from './samples.js'
 import { Clock, Socket } from './net.js'
 import { el, loadJSON, toast } from './dom.js'

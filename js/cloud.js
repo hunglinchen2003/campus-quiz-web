@@ -11,7 +11,8 @@ const BOTS = [
   ['星星', 'bow', '#6b5b95', '#c68642'],
   ['木木', 'bun', '#3d8b6e', '#8d5524'],
 ]
-const LOOKS = new Set(['short', 'long', 'twin', 'bun', 'cap', 'glasses', 'sport', 'bow'])
+const LOOKS = new Set(['short', 'crop', 'side', 'long', 'twin', 'bun', 'cap', 'glasses', 'sport', 'bow'])
+const GENDERS = new Set(['male', 'female', 'other'])
 const COLORS = new Set(['#e25b45', '#e39b2b', '#3d8b6e', '#3a7ca5', '#6b5b95', '#d46a9a', '#c47b4a', '#2f6f8f'])
 const SKINS = new Set(['#f6d3b0', '#e8b896', '#c68642', '#8d5524'])
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -232,6 +233,7 @@ function buildState(room, role, playerId) {
       color: row.player.color,
       look: row.player.look,
       skin: row.player.skin,
+      gender: row.player.gender || 'other',
       connected: row.player.isBot ? true : row.player.connected,
       score: row.score,
       rank: row.rank,
@@ -655,6 +657,7 @@ export class CloudHost {
       look: LOOKS.has(item.look) ? item.look : 'short',
       color: COLORS.has(item.color) ? item.color : '#e25b45',
       skin: SKINS.has(item.skin) ? item.skin : '#f6d3b0',
+      gender: GENDERS.has(item.gender) ? item.gender : 'other',
       isBot: false,
       connected: true,
       score: 0,
@@ -1066,6 +1069,7 @@ export class CloudStudent {
       body.look = msg.look
       body.color = msg.color
       body.skin = msg.skin
+      body.gender = msg.gender
     } else if (msg.type === 'student:answer') {
       body.type = 'answer'
       body.choice = Number(msg.choice)
