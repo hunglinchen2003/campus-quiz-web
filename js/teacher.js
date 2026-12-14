@@ -184,8 +184,7 @@ function enterApp() {
   entered = true
   boot.hidden = true
   app.hidden = false
-  document.body.classList.remove('booting')
-  if (window.innerWidth < 980) document.body.classList.add('drawer-closed')
+  document.body.classList.remove('booting', 'drawer-closed')
   if (campus) campus.destroy()
   campus = new Campus(document.getElementById('campus'), clock)
   stage = new StageView(document.getElementById('stage'), { mode: 'host', clock, onAction: handleAction })
