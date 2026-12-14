@@ -1,14 +1,44 @@
 const STORAGE_KEY = 'campus-quiz.firebase.v1'
 const KEY_PREFIX = 'CQ1.'
 
+function matchingBrace(text, start) {
+  let depth = 0
+  let quote = ''
+  for (let i = start; i < text.length; i += 1) {
+    const ch = text[i]
+    if (quote) {
+      if (ch === '\\') {
+        i += 1
+        continue
+      }
+      if (ch === quote) quote = ''
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch
+      continue
+    }
+    if (ch === '{') depth += 1
+    else if (ch === '}') {
+      depth -= 1
+      if (depth === 0) return i
+    }
+  }
+  return -1
+}
+
 function looseObject(text) {
   let raw = String(text || '').trim()
   if (!raw) throw new Error('請貼上 Firebase 的網頁設定')
+  raw = raw.replace(/<script\b[^>]*>/gi, '').replace(/<\/script>/gi, '')
+  raw = raw.replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/｛/g, '{').replace(/｝/g, '}')
   raw = raw.replace(/\/\*[\s\S]*?\*\//g, '')
   raw = raw.replace(/(^|\n)\s*\/\/.*$/gm, '$1')
-  const start = raw.indexOf('{')
-  const end = raw.lastIndexOf('}')
-  if (start < 0 || end <= start) throw new Error('找不到 firebaseConfig，請貼上包含大括號的那一段')
+  const marked = raw.search(/firebaseConfig\s*=\s*\{/)
+  const start = marked >= 0 ? raw.indexOf('{', marked) : raw.indexOf('{')
+  if (start < 0) throw new Error('找不到 firebaseConfig。請貼上大括號那一段，整段 script 也可以。')
+  const end = matchingBrace(raw, start)
+  if (end < 0) throw new Error('大括號沒有成對，請從 Firebase 再複製一次')
   raw = raw.slice(start, end + 1)
   raw = raw.replace(/([{,]\s*)([A-Za-z_][A-Za-z0-9_]*)\s*:/g, '$1"$2":')
   raw = raw.replace(/'([^'\\]*)'/g, (_all, body) => JSON.stringify(body))
@@ -18,7 +48,7 @@ function looseObject(text) {
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('bad')
     return data
   } catch {
-    throw new Error('這段設定沒辦法讀，請從 Firebase 主控台重新複製')
+    throw new Error('這段設定沒辦法讀。請貼 firebaseConfig 的大括號，或連同外面的 script 整段貼上。')
   }
 }
 

@@ -3,12 +3,13 @@ import { SAMPLE_SETS } from './samples.js'
 import { Clock, Socket } from './net.js'
 import { el, loadJSON, toast } from './dom.js'
 import { StageView } from './widgets.js'
-import { loadFirebaseSettings, parseFirebaseConfig, readJoinKey, saveFirebaseSettings } from './firebase-config.js'
+import { loadFirebaseSettings, parseFirebaseConfig, readJoinKey, saveFirebaseSettings } from './firebase-config.js?v=2'
 import { apiUrl, pageUrl } from './site.js'
 
 const clock = new Clock()
 const sock = new Socket()
 let cloud = null
+let webOnly = false
 let campus = null
 let stage = null
 let entered = false
@@ -460,7 +461,7 @@ document.getElementById('new-room').addEventListener('click', () => {
 document.getElementById('create-form').addEventListener('submit', (event) => {
   event.preventDefault()
   const mode = document.querySelector('input[name="host-mode"]:checked')?.value
-  if (mode === 'firebase') {
+  if (mode === 'firebase' || webOnly) {
     startFirebase(false)
     return
   }
@@ -564,8 +565,9 @@ document.getElementById('resume-cloud').addEventListener('click', () => startFir
 paintBootResume()
 
 function useWebVersion() {
-  if (boot.hidden) return
+  webOnly = true
   sock.stop()
+  if (entered && !session?.token && !session?.cloud) backToBoot()
   document.querySelector('.mode-pick').hidden = true
   document.querySelector('input[name="host-mode"][value="firebase"]').checked = true
   const lead = document.querySelector('.lead')
