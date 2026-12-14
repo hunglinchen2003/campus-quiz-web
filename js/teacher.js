@@ -154,13 +154,8 @@ function showFlashLite(on) {
   if (link) link.href = `https://console.firebase.google.com/project/${encodeURIComponent(project)}/appcheck`
   const tokenNode = document.getElementById('appcheck-token')
   if (tokenNode) {
-    const key = 'campus-quiz.appcheck'
-    let token = localStorage.getItem(key)
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(token || '')) {
-      token = crypto.randomUUID()
-      localStorage.setItem(key, token)
-    }
-    tokenNode.textContent = token
+    const saved = localStorage.getItem('campus-quiz.appcheck')
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(saved || '')) tokenNode.textContent = saved
   }
   if (!on) return
   const radio = document.querySelector('input[name="llm"][value="google"]')
@@ -288,6 +283,10 @@ function bindCloud(host) {
       }
       if (msg.code === 'NO_ROOM' && !session?.cloud) backToBoot()
     }
+    if (msg.type === 'appcheck' && msg.token) {
+      const tokenNode = document.getElementById('appcheck-token')
+      if (tokenNode) tokenNode.textContent = msg.token
+    }
     if (msg.type === 'llm:test') {
       const node = document.getElementById('llm-test-result')
       node.textContent = msg.ok ? `連上了：${msg.message}` : msg.message
@@ -319,7 +318,7 @@ async function startFirebase(resume) {
   cloud?.stop()
   let host
   try {
-    const { CloudHost } = await import('./cloud.js?v=12')
+    const { CloudHost } = await import('./cloud.js?v=13')
     host = new CloudHost(config)
     bindCloud(host)
     if (resume) await host.resume(savedCloud)

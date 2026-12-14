@@ -127,20 +127,77 @@ function appFor(config, guest) {
 
 const APP_CHECK_KEY = 'campus-quiz.appcheck'
 const appChecks = new Map()
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+let consoleDebugToken = ''
 
-export function appCheckDebugToken() {
-  let token = localStorage.getItem(APP_CHECK_KEY)
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(token || '')) {
-    token = crypto.randomUUID()
-    localStorage.setItem(APP_CHECK_KEY, token)
-  }
+function isUuid(value) {
+  return UUID_RE.test(String(value || ''))
+}
+
+function rememberDebugToken(token) {
+  if (!isUuid(token)) return ''
+  consoleDebugToken = token
+  localStorage.setItem(APP_CHECK_KEY, token)
   return token
 }
 
-function ensureAppCheck(app) {
+const nativeConsoleLog = console.log.bind(console)
+console.log = (...args) => {
+  nativeConsoleLog(...args)
+  const text = args.map((item) => (typeof item === 'string' ? item : '')).join(' ')
+  const match = text.match(/App Check debug token:\s*"?'?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i)
+  if (match) rememberDebugToken(match[1])
+}
+
+function readSdkDebugToken() {
+  return new Promise((resolve) => {
+    const finish = (value) => resolve(isUuid(value) ? value : '')
+    if (!globalThis.indexedDB?.databases) {
+      finish('')
+      return
+    }
+    globalThis.indexedDB.databases().then((list) => {
+      if (!list.some((item) => item.name === 'firebase-app-check-database')) {
+        finish('')
+        return
+      }
+      const request = globalThis.indexedDB.open('firebase-app-check-database')
+      request.onerror = () => finish('')
+      request.onsuccess = () => {
+        const db = request.result
+        if (!db.objectStoreNames.contains('firebase-app-check-store')) {
+          db.close()
+          finish('')
+          return
+        }
+        const get = db.transaction('firebase-app-check-store', 'readonly').objectStore('firebase-app-check-store').get('debug-token')
+        get.onsuccess = () => {
+          const value = get.result?.value
+          db.close()
+          finish(value)
+        }
+        get.onerror = () => {
+          db.close()
+          finish('')
+        }
+      }
+    }).catch(() => finish(''))
+  })
+}
+
+export function appCheckDebugToken() {
+  if (isUuid(consoleDebugToken)) return consoleDebugToken
+  const saved = localStorage.getItem(APP_CHECK_KEY)
+  return isUuid(saved) ? saved : ''
+}
+
+async function ensureAppCheck(app) {
   const ready = appChecks.get(app.name)
   if (ready) return ready
-  globalThis.FIREBASE_APPCHECK_DEBUG_TOKEN = appCheckDebugToken()
+  const fromConsole = appCheckDebugToken()
+  const fromSdk = fromConsole || await readSdkDebugToken()
+  const token = rememberDebugToken(fromSdk || crypto.randomUUID())
+  globalThis.FIREBASE_APPCHECK_DEBUG_TOKEN = token
   const appCheck = initializeAppCheck(app, {
     provider: new CustomProvider({
       getToken: async () => ({ token: 'unused', expireTimeMillis: Date.now() + 60 * 60 * 1000 }),
@@ -463,6 +520,7 @@ export class CloudHost {
       projectId: this.config.projectId,
       persisted: false,
     })
+    this.prepareAppCheck()
     let persisted = false
     let writeError = ''
     try {
@@ -508,6 +566,7 @@ export class CloudHost {
       persisted,
     })
     welcome(false)
+    this.prepareAppCheck()
     let data = null
     try {
       data = (await get(ref(this.db, this.base))).val()
@@ -965,6 +1024,16 @@ export class CloudHost {
     return this.callFlashLite(prompt, timeoutMs, system)
   }
 
+  async prepareAppCheck() {
+    try {
+      await ensureAppCheck(appFor(this.config))
+      const token = appCheckDebugToken()
+      if (token) this.emit({ type: 'appcheck', token })
+    } catch {
+      /* 課堂仍可使用，測試連線時會再顯示權杖 */
+    }
+  }
+
   appCheckMessage(err) {
     const detail = clip(String(err?.message || err).replace(/AIza[\w-]+/g, '***'), 100)
     const token = appCheckDebugToken()
@@ -1005,7 +1074,7 @@ export class CloudHost {
 
   async callFlashLite(prompt, timeoutMs, system) {
     const app = appFor(this.config)
-    const appCheck = ensureAppCheck(app)
+    const appCheck = await ensureAppCheck(app)
     try {
       const minted = await getToken(appCheck, false)
       if (!minted?.token || minted.token.length < 20) throw new Error('App Check 沒有核發權杖')
