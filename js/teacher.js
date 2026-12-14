@@ -306,7 +306,7 @@ async function startFirebase(resume) {
   cloud?.stop()
   let host
   try {
-    const { CloudHost } = await import('./cloud.js?v=9')
+    const { CloudHost } = await import('./cloud.js?v=10')
     host = new CloudHost(config)
     bindCloud(host)
     if (resume) await host.resume(savedCloud)

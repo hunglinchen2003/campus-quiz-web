@@ -124,7 +124,7 @@
             <p id="firebase-state" class="hint">同學用畫面上的連結加入。</p>
             <button id="save-meta" class="btn" type="button">儲存課堂設定</button>
             <h2>彙整提問的 AI</h2>
-            <p id="llm-flash" class="hint" hidden>Firebase 課堂的提問彙整使用 Google Gemini 2.5 Flash-Lite。請到 Firebase 主控台開啟 AI Logic。學生的登入和每一題的選項會寫進 Firebase。</p>
+            <p id="llm-flash" class="hint" hidden>提問彙整使用 Gemini 2.5 Flash-Lite。若測試說沒有權限，請到 Google Cloud 啟用 Generative Language API，等一分鐘再試。</p>
             <div id="llm-pick">
             <label class="radio"><input type="radio" name="llm" value="ollama" checked> 這台電腦的 Ollama</label>
             <label class="radio"><input type="radio" name="llm" value="gemini"> Gemini API 金鑰</label>
@@ -158,6 +158,6 @@
           </section>
         </div>
       </aside>
-  <script type="module" src="js/teacher.js?v=9"></script>
+  <script type="module" src="js/teacher.js?v=10"></script>
 </body>
 </html>

@@ -928,11 +928,58 @@ export class CloudHost {
     const room = this.room
     room.llm.provider = 'google'
     room.llm.geminiModel = 'gemini-2.5-flash-lite'
+    const keys = []
+    if (room.llm.geminiKey) keys.push(room.llm.geminiKey)
+    if (this.config.apiKey && !keys.includes(this.config.apiKey)) keys.push(this.config.apiKey)
+    let denied = false
+    for (const key of keys) {
+      try {
+        return await this.callGeminiRest(prompt, timeoutMs, system, key)
+      } catch (err) {
+        if (err?.message === '連線逾時，請稍後再試') throw err
+        if (/403|401|permission|denied|blocked|API key/i.test(String(err?.message || err))) denied = true
+        else throw err
+      }
+    }
     try {
       return await this.callFlashLite(prompt, timeoutMs, system)
     } catch (err) {
-      if (room.llm.geminiKey) return this.callGemini(prompt, timeoutMs, system, false)
+      if (err?.message === '連線逾時，請稍後再試') throw err
+      denied = true
+    }
+    if (!denied) throw new Error('Gemini 2.5 Flash-Lite 沒有回覆')
+    const project = this.config.projectId
+    throw new Error(`這個 Firebase 專案還沒開放 Gemini。請打開下面的頁面按「啟用」，等一分鐘再按測試：https://console.cloud.google.com/apis/library/generativelanguage.googleapis.com?project=${project}`)
+  }
+
+  async callGeminiRest(prompt, timeoutMs, system, apiKey) {
+    const headers = { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey }
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), timeoutMs)
+    const body = {
+      contents: [{ role: 'user', parts: [{ text: system ? `${system}\n\n${prompt}` : prompt }] }],
+      generationConfig: { temperature: 0.4 },
+    }
+    try {
+      const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        const detail = String(data.error?.message || `Gemini 錯誤 ${response.status}`).replace(/AIza[\w-]+/g, '***')
+        throw new Error(detail)
+      }
+      const text = data.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('') || ''
+      if (!text.trim()) throw new Error('Gemini 沒有回覆')
+      return text
+    } catch (err) {
+      if (err.name === 'AbortError') throw new Error('連線逾時，請稍後再試')
       throw err
+    } finally {
+      clearTimeout(timer)
     }
   }
 
