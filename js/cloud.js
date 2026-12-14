@@ -112,7 +112,7 @@ function mapFirebaseError(err) {
   if (code === 'auth/popup-blocked') return '瀏覽器擋住了登入視窗，請允許彈出視窗後再試。'
   if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return '登入視窗被關掉了，請再試一次。'
   if (code === 'auth/operation-not-allowed' || code === 'auth/admin-restricted-operation') return '請到 Firebase 啟用 Google 登入和匿名登入。'
-  if (code.includes('permission_denied') || /permission_denied/i.test(message)) {
+  if (/permission[-_]denied/i.test(code) || /permission[-_]denied/i.test(message)) {
     return 'Firebase 拒絕寫入。請發布本專案的 database.rules.json，並用建立課堂的 Google 帳號。'
   }
   return message.replace(/AIza[\w-]+/g, '***') || 'Firebase 連線失敗'
@@ -247,6 +247,7 @@ function buildState(room, role, playerId) {
       skin: row.player.skin,
       gender: row.player.gender || 'other',
       connected: row.player.isBot ? true : row.player.connected,
+      isBot: Boolean(row.player.isBot),
       score: row.score,
       rank: row.rank,
       locked: room.phase === 'question' && Boolean(answer),
@@ -1224,6 +1225,14 @@ export class CloudStudent {
     this.emit({ type: 'state', state: { ...this.publicState, me: this.me || null } })
   }
 
+  async writeOwn(path, value, inbox) {
+    try {
+      await set(ref(this.db, path), value)
+    } catch (err) {
+      await push(ref(this.db, `campusQuiz/rooms/${this.key.code}/inbox`), { uid: this.uid, ...inbox })
+    }
+  }
+
   async send(msg) {
     if (!this.uid || !this.db) return
     const base = `campusQuiz/rooms/${this.key.code}/players/${this.uid}`
@@ -1231,15 +1240,15 @@ export class CloudStudent {
       if (msg.type === 'student:join') {
         const nickname = clip(msg.nickname, 10)
         if (!nickname) throw new Error('請先填暱稱')
-        await update(ref(this.db, base), {
+        const profile = {
           nickname,
           look: msg.look || 'short',
           color: msg.color || '#e25b45',
           skin: msg.skin || '#f6d3b0',
           gender: msg.gender || 'other',
           joinedAt: Date.now(),
-          left: null,
-        })
+        }
+        await this.writeOwn(base, profile, { type: 'join', ...profile })
         return
       }
       if (msg.type === 'student:answer') {
@@ -1247,7 +1256,7 @@ export class CloudStudent {
         if (this.publicState?.phase !== 'question' || !Number.isInteger(index)) throw new Error('現在不能作答')
         const choice = Number(msg.choice)
         if (!Number.isInteger(choice) || choice < 0 || choice > 3) return
-        await update(ref(this.db, `${base}/answers/${index}`), { choice, at: Date.now() })
+        await this.writeOwn(`${base}/answers/${index}`, { choice, at: Date.now() }, { type: 'answer', choice })
         return
       }
       if (msg.type === 'student:ask') {
@@ -1256,10 +1265,20 @@ export class CloudStudent {
         if ((phase !== 'stats' && phase !== 'finished') || !Number.isInteger(index)) throw new Error('等成績公布後再提問')
         const text = clip(msg.text, 120)
         if (!text) return
-        await push(ref(this.db, `${base}/asks/${index}`), { text, at: Date.now() })
+        try {
+          await push(ref(this.db, `${base}/asks/${index}`), { text, at: Date.now() })
+        } catch (err) {
+          await push(ref(this.db, `campusQuiz/rooms/${this.key.code}/inbox`), { uid: this.uid, type: 'ask', text })
+        }
         return
       }
-      if (msg.type === 'student:leave') await update(ref(this.db, base), { left: true })
+      if (msg.type === 'student:leave') {
+        try {
+          await update(ref(this.db, base), { left: true })
+        } catch (err) {
+          await push(ref(this.db, `campusQuiz/rooms/${this.key.code}/inbox`), { uid: this.uid, type: 'leave' })
+        }
+      }
     } catch (err) {
       this.emit({ type: 'error', message: err?.code ? mapFirebaseError(err) : (err.message || '作答沒有寫進 Firebase') })
     }

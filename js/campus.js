@@ -322,7 +322,17 @@ export class Campus {
     this.highlightId = opts.highlightId || null
     this.showQR = Boolean(opts.showQR)
     this.signText.textContent = state.className || '榕光校園'
-    this.banner.textContent = BANNERS[state.phase] || '自由時間'
+    const arrivals = (state.people || []).filter((person) => person.connected !== false && !person.isBot && !String(person.id || '').startsWith('bot-'))
+    const bulletin = this.root.querySelector('.bulletin')
+    if ((state.phase || 'lobby') === 'lobby' && arrivals.length) {
+      bulletin.classList.add('has-arrivals')
+      const names = arrivals.map((person) => person.nickname)
+      const shown = names.slice(0, 6).join('、')
+      this.banner.textContent = names.length > 6 ? `${shown} 等 ${names.length} 人加入了` : `${shown} 加入了`
+    } else {
+      bulletin.classList.remove('has-arrivals')
+      this.banner.textContent = BANNERS[state.phase] || '自由時間'
+    }
     this.root.classList.remove('phase-lobby', 'phase-countdown', 'phase-question', 'phase-stats', 'phase-finished')
     this.root.classList.add(`phase-${state.phase || 'lobby'}`)
     this.root.classList.toggle('no-qr', !this.showQR)

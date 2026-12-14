@@ -1,8 +1,8 @@
-import { Campus } from './campus.js?v=7'
+import { Campus } from './campus.js?v=9'
 import { SAMPLE_SETS } from './samples.js'
 import { Clock, Socket } from './net.js?v=7'
 import { el, loadJSON, toast } from './dom.js'
-import { StageView } from './widgets.js'
+import { StageView } from './widgets.js?v=9'
 import { loadFirebaseSettings, parseFirebaseConfig, readJoinKey, saveFirebaseSettings } from './firebase-config.js?v=2'
 import { apiUrl, pageUrl } from './site.js'
 
@@ -306,7 +306,7 @@ async function startFirebase(resume) {
   cloud?.stop()
   let host
   try {
-    const { CloudHost } = await import('./cloud.js?v=7')
+    const { CloudHost } = await import('./cloud.js?v=9')
     host = new CloudHost(config)
     bindCloud(host)
     if (resume) await host.resume(savedCloud)
@@ -361,7 +361,7 @@ function apply(state) {
   const firebaseState = document.getElementById('firebase-state')
   firebaseState.textContent = state.transport === 'firebase'
     ? `Firebase 課堂。同學用畫面上的連結加入，這一頁要開著才會出題與彙整。`
-    : '目前由這台電腦當主機，同學要連同一個 Wi-Fi。'
+    : '同學用畫面上的連結加入。'
   document.getElementById('google-state').textContent = state.llm?.hasGoogle
     ? '這個分頁已授權 Gemini'
     : '尚未授權，彙整前請按下面的按鈕'

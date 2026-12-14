@@ -240,7 +240,7 @@ export class StageView {
     const box = el('div', { class: 'lobby' })
     box.append(el('p', { class: 'eyebrow', text: state.className || '校園' }))
     box.append(el('div', { class: 'huge-code', text: state.code || '----' }))
-    box.append(el('p', { class: 'hint', text: '手機請連這個網址，需跟這台電腦同一個 Wi-Fi' }))
+    box.append(el('p', { class: 'hint', text: '把連結或左下角 QR code 給同學加入。' }))
     const lanRow = el('div', { class: 'link-row' })
     lanRow.append(el('span', { 'data-url': 'lan', text: state.joinUrl || '' }))
     if (this.mode === 'host') lanRow.append(el('button', { class: 'btn tiny', type: 'button', 'data-copy': state.joinUrl || '', text: '複製' }))
@@ -252,12 +252,7 @@ export class StageView {
       localRow.append(el('button', { class: 'btn tiny', type: 'button', 'data-copy': state.localUrl || '', text: '複製' }))
       box.append(localRow)
     }
-    box.append(el('p', {
-      class: state.lan ? 'hint' : 'warn',
-      text: state.lan
-        ? '左下角 QR code 給同學掃。題目請在控制台設定，或先載入範例。'
-        : '沒有偵測到區網。請讓手機和電腦使用同一個 Wi-Fi，並允許 Node.js 通過防火牆。',
-    }))
+    box.append(el('p', { class: 'hint', text: '題目請按右上角的題庫控制台設定，或先載入範例。' }))
     box.append(el('p', { class: 'count-line', 'data-count': '1', text: `${state.onlineCount} 人在校園裡` }))
     box.append(el('div', { class: 'chips', 'data-chips': '1' }, ...chipNodes(state.people)))
     return box
