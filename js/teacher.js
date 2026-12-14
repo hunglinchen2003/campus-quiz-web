@@ -173,7 +173,7 @@ function primaryStart() {
   const list = readEditor()
   const count = prefixLen(list)
   if (count < 1) {
-    document.body.classList.remove('drawer-closed')
+    setConsole(true)
     document.querySelector('[data-tab="quiz"]').click()
     fields[0].item.open = true
     toast('請先完成第 1 題，或按載入範例')
@@ -448,7 +448,20 @@ document.querySelectorAll('.drawer-tabs button').forEach((button) => {
   })
 })
 document.querySelectorAll('input[name="llm"]').forEach((radio) => radio.addEventListener('change', syncLlmFields))
-document.getElementById('drawer-btn').addEventListener('click', () => document.body.classList.toggle('drawer-closed'))
+function setConsole(open) {
+  buildEditor()
+  document.body.classList.toggle('console-open', open)
+  for (const id of ['console-toggle', 'drawer-btn']) {
+    const button = document.getElementById(id)
+    if (!button) continue
+    button.setAttribute('aria-expanded', open ? 'true' : 'false')
+  }
+}
+function toggleConsole() {
+  setConsole(!document.body.classList.contains('console-open'))
+}
+document.getElementById('console-toggle').addEventListener('click', toggleConsole)
+document.getElementById('drawer-btn').addEventListener('click', toggleConsole)
 document.getElementById('project-btn').addEventListener('click', toggleProject)
 document.getElementById('exit-project').addEventListener('click', toggleProject)
 document.getElementById('open-board').addEventListener('click', () => {

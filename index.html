@@ -18,10 +18,11 @@
     })()
   </script>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/app.css?v=7">
+  <link rel="stylesheet" href="css/app.css?v=8">
 </head>
 <body class="host booting">
   <div id="toast" class="toast" hidden role="status"></div>
+  <button id="console-toggle" class="btn accent console-toggle" type="button" aria-expanded="false" aria-controls="drawer">題庫控制台</button>
   <button id="exit-project" class="exit-project btn" type="button">結束投影</button>
   <div id="boot">
     <div id="boot-campus"></div>
@@ -73,7 +74,9 @@
         <div id="campus"></div>
         <div id="stage"></div>
       </div>
-      <aside id="drawer" class="drawer">
+    </div>
+  </div>
+  <aside id="drawer" class="drawer">
         <div class="drawer-tabs">
           <button type="button" data-tab="quiz" class="on">題目</button>
           <button type="button" data-tab="people">同學</button>
@@ -155,8 +158,6 @@
           </section>
         </div>
       </aside>
-    </div>
-  </div>
-  <script type="module" src="js/teacher.js?v=7"></script>
+  <script type="module" src="js/teacher.js?v=8"></script>
 </body>
 </html>
