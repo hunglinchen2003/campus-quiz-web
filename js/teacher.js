@@ -149,10 +149,18 @@ function showFlashLite(on) {
   const note = document.getElementById('llm-flash')
   if (pick) pick.hidden = on
   if (note) note.hidden = !on
+  const project = loadFirebaseSettings()?.projectId || 'classroom-738f3'
   const link = document.getElementById('ai-enable')
-  if (link) {
-    const project = loadFirebaseSettings()?.projectId || 'classroom-738f3'
-    link.href = `https://console.cloud.google.com/apis/library/firebasevertexai.googleapis.com?project=${encodeURIComponent(project)}`
+  if (link) link.href = `https://console.firebase.google.com/project/${encodeURIComponent(project)}/appcheck`
+  const tokenNode = document.getElementById('appcheck-token')
+  if (tokenNode) {
+    const key = 'campus-quiz.appcheck'
+    let token = localStorage.getItem(key)
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(token || '')) {
+      token = crypto.randomUUID()
+      localStorage.setItem(key, token)
+    }
+    tokenNode.textContent = token
   }
   if (!on) return
   const radio = document.querySelector('input[name="llm"][value="google"]')
@@ -311,7 +319,7 @@ async function startFirebase(resume) {
   cloud?.stop()
   let host
   try {
-    const { CloudHost } = await import('./cloud.js?v=11')
+    const { CloudHost } = await import('./cloud.js?v=12')
     host = new CloudHost(config)
     bindCloud(host)
     if (resume) await host.resume(savedCloud)

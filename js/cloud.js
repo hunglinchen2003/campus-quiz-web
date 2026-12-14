@@ -2,6 +2,7 @@ import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/11.10
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInAnonymously } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js'
 import { getDatabase, ref, set, update, get, onChildAdded, remove, onValue, push } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js'
 import { getAI, getGenerativeModel, GoogleAIBackend } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-ai.js'
+import { initializeAppCheck, CustomProvider, getToken } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js'
 import { makeJoinKey } from './firebase-config.js'
 import { apiUrl, pageUrl } from './site.js'
 
@@ -122,6 +123,32 @@ function appFor(config, guest) {
   const name = guest ? `campus-guest-${config.projectId}` : `campus-${config.projectId}`
   const existing = getApps().find((item) => item.name === name)
   return existing || initializeApp(config, name)
+}
+
+const APP_CHECK_KEY = 'campus-quiz.appcheck'
+const appChecks = new Map()
+
+export function appCheckDebugToken() {
+  let token = localStorage.getItem(APP_CHECK_KEY)
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(token || '')) {
+    token = crypto.randomUUID()
+    localStorage.setItem(APP_CHECK_KEY, token)
+  }
+  return token
+}
+
+function ensureAppCheck(app) {
+  const ready = appChecks.get(app.name)
+  if (ready) return ready
+  globalThis.FIREBASE_APPCHECK_DEBUG_TOKEN = appCheckDebugToken()
+  const appCheck = initializeAppCheck(app, {
+    provider: new CustomProvider({
+      getToken: async () => ({ token: 'unused', expireTimeMillis: Date.now() + 60 * 60 * 1000 }),
+    }),
+    isTokenAutoRefreshEnabled: true,
+  })
+  appChecks.set(app.name, appCheck)
+  return appCheck
 }
 
 function waitUser(auth) {
@@ -928,23 +955,21 @@ export class CloudHost {
     const room = this.room
     room.llm.provider = 'google'
     room.llm.geminiModel = 'gemini-2.5-flash-lite'
-    const keys = []
-    if (room.llm.geminiKey) keys.push(room.llm.geminiKey)
-    if (this.config.apiKey && !keys.includes(this.config.apiKey)) keys.push(this.config.apiKey)
-    for (const key of keys) {
+    if (room.llm.geminiKey) {
       try {
-        return await this.callGeminiRest(prompt, timeoutMs, system, key)
+        return await this.callGeminiRest(prompt, timeoutMs, system, room.llm.geminiKey)
       } catch (err) {
         if (err?.message === '連線逾時，請稍後再試') throw err
       }
     }
-    try {
-      return await this.callFlashLite(prompt, timeoutMs, system)
-    } catch (err) {
-      if (err?.message === '連線逾時，請稍後再試') throw err
-    }
+    return this.callFlashLite(prompt, timeoutMs, system)
+  }
+
+  appCheckMessage(err) {
+    const detail = clip(String(err?.message || err).replace(/AIza[\w-]+/g, '***'), 100)
+    const token = appCheckDebugToken()
     const project = this.config.projectId
-    throw new Error(`Gemini 被拒絕。請打開這個頁面按「啟用」，等一分鐘再按測試：https://console.cloud.google.com/apis/library/firebasevertexai.googleapis.com?project=${project}`)
+    return `App Check 擋住了。打開 https://console.firebase.google.com/project/${project}/appcheck ，在網頁應用程式的「管理偵錯權杖」加入 ${token}。${detail}`
   }
 
   async callGeminiRest(prompt, timeoutMs, system, apiKey) {
@@ -979,20 +1004,26 @@ export class CloudHost {
   }
 
   async callFlashLite(prompt, timeoutMs, system) {
-    const ai = getAI(appFor(this.config), { backend: new GoogleAIBackend() })
-    const model = getGenerativeModel(ai, {
-      model: 'gemini-2.5-flash-lite',
-      generationConfig: { temperature: 0.4 },
-    })
-    const full = system ? `${system}\n\n${prompt}` : prompt
+    const app = appFor(this.config)
+    const appCheck = ensureAppCheck(app)
     try {
+      const minted = await getToken(appCheck, false)
+      if (!minted?.token || minted.token.length < 20) throw new Error('App Check 沒有核發權杖')
+      const ai = getAI(app, { backend: new GoogleAIBackend() })
+      const model = getGenerativeModel(ai, {
+        model: 'gemini-2.5-flash-lite',
+        generationConfig: { temperature: 0.4 },
+      })
+      const full = system ? `${system}\n\n${prompt}` : prompt
       const result = await withTimeout(model.generateContent(full), timeoutMs)
       const text = result.response.text()
       if (!String(text || '').trim()) throw new Error('Gemini 沒有回覆')
       return text
     } catch (err) {
       if (err?.message === '連線逾時，請稍後再試') throw err
-      throw new Error('Gemini 2.5 Flash-Lite 沒有權限')
+      const text = String(err?.message || err)
+      if (/403|permission|denied|app ?check|blocked|權杖|exchange|debug/i.test(text)) throw new Error(this.appCheckMessage(err))
+      throw err
     }
   }
 
