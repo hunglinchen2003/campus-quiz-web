@@ -144,16 +144,9 @@ function readLlm() {
   }
 }
 
-function showFlashLite(on) {
+function showFlashLite() {
   const pick = document.getElementById('llm-pick')
-  const note = document.getElementById('llm-flash')
-  if (pick) pick.hidden = on
-  if (note) note.hidden = !on
-  if (!on) return
-  const radio = document.querySelector('input[name="llm"][value="google"]')
-  if (radio) radio.checked = true
-  const model = document.getElementById('gemini-model')
-  if (model) model.value = 'gemini-2.5-flash-lite'
+  if (pick) pick.hidden = false
   syncLlmFields()
 }
 
@@ -161,7 +154,6 @@ function syncLlmFields() {
   const provider = document.querySelector('input[name="llm"]:checked')?.value
   document.getElementById('ollama-fields').hidden = provider !== 'ollama'
   document.getElementById('gemini-fields').hidden = provider !== 'gemini'
-  document.getElementById('google-fields').hidden = provider !== 'google'
 }
 
 function saveQuestions(silent) {
@@ -310,7 +302,7 @@ async function startFirebase(resume) {
   cloud?.stop()
   let host
   try {
-    const { CloudHost } = await import('./cloud.js?v=15')
+    const { CloudHost } = await import('./cloud.js?v=16')
     host = new CloudHost(config)
     bindCloud(host)
     if (resume) await host.resume(savedCloud)
@@ -366,11 +358,9 @@ function apply(state) {
   firebaseState.textContent = state.transport === 'firebase'
     ? `Firebase 課堂。同學用畫面上的連結加入，這一頁要開著才會出題與彙整。`
     : '同學用畫面上的連結加入。'
-  document.getElementById('google-state').textContent = state.llm?.hasGoogle
-    ? '這個分頁已授權 Gemini'
-    : '尚未授權，彙整前請按下面的按鈕'
   if (!llmReady && state.llm?.provider) {
-    const radio = document.querySelector(`input[name="llm"][value="${state.llm.provider}"]`)
+    const provider = state.llm.provider === 'google' ? 'gemini' : state.llm.provider
+    const radio = document.querySelector(`input[name="llm"][value="${provider}"]`)
     if (radio) radio.checked = true
     document.getElementById('ollama-url').value = state.llm.ollamaUrl || ''
     document.getElementById('ollama-model').value = state.llm.ollamaModel || ''
@@ -507,10 +497,6 @@ document.getElementById('test-llm').addEventListener('click', () => {
 document.getElementById('bot-btn').addEventListener('click', () => {
   const hasBots = latest?.roster?.some((person) => person.isBot)
   sendHost({ type: hasBots ? 'host:removeBots' : 'host:addBots' })
-})
-document.getElementById('reauth-google').addEventListener('click', () => {
-  if (!cloud) return toast('請先用 Firebase 建立校園')
-  cloud.reauth().then(() => toast('已用 Google 授權 Gemini')).catch((err) => toast(err.message || '授權沒有完成'))
 })
 document.getElementById('reset-round').addEventListener('click', () => sendHost({ type: 'host:reset' }))
 document.getElementById('new-room').addEventListener('click', () => {

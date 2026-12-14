@@ -451,7 +451,7 @@ function freshRoom(code, className, teacherName, joinUrl) {
     gatherAt: 0,
     live: null,
     llm: {
-      provider: 'google',
+      provider: 'ollama',
       ollamaUrl: 'http://127.0.0.1:11434',
       ollamaModel: 'qwen2.5',
       geminiModel: 'gemini-2.5-flash-lite',
@@ -1010,33 +1010,13 @@ export class CloudHost {
 
   async callModel(prompt, timeoutMs, system) {
     const room = this.room
-    room.llm.provider = 'google'
-    room.llm.geminiModel = 'gemini-2.5-flash-lite'
-    const keys = []
-    if (room.llm.geminiKey) keys.push(room.llm.geminiKey)
-    if (this.config.apiKey && !keys.includes(this.config.apiKey)) keys.push(this.config.apiKey)
-    let last = ''
-    for (const key of keys) {
-      try {
-        return await this.callGeminiRest(prompt, timeoutMs, system, key)
-      } catch (err) {
-        if (err?.message === '連線逾時，請稍後再試') throw err
-        last = String(err?.message || err)
-      }
+    if (room.llm.provider === 'gemini' || room.llm.provider === 'google') {
+      room.llm.provider = 'gemini'
+      if (!room.llm.geminiKey) throw new Error('請先貼上 Gemini API 金鑰，再按儲存')
+      return this.callGemini(prompt, timeoutMs, system, false)
     }
-    throw new Error(this.geminiDenied(last))
-  }
-
-  geminiDenied(message) {
-    const text = String(message || '').replace(/AIza[\w-]+/g, '***')
-    const project = this.config.projectId
-    if (/blocked|API key not valid|referrer|referer/i.test(text)) {
-      return `Firebase 金鑰還不能呼叫 Gemini。請打開 https://console.cloud.google.com/apis/credentials?project=${project} ，編輯網頁金鑰，把 Generative Language API 加進允許清單。`
-    }
-    if (/403|permission|denied|SERVICE_DISABLED/i.test(text)) {
-      return `請打開 https://console.cloud.google.com/apis/library/generativelanguage.googleapis.com?project=${project} 按啟用，等一分鐘再測。`
-    }
-    return clip(text, 120) || 'Gemini 還沒連上'
+    room.llm.provider = 'ollama'
+    return this.callOllama(prompt, timeoutMs, system)
   }
 
   async prepareAppCheck() {
@@ -1117,19 +1097,58 @@ export class CloudHost {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), timeoutMs)
     try {
-      const response = await fetch(apiUrl('api/ollama/chat'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: room.llm.ollamaUrl, model: room.llm.ollamaModel, messages }),
-        signal: controller.signal,
-      })
-      if (response.status === 404) throw new Error('這個網頁版沒有本機 Ollama。請改用 Gemini。')
+      let response
+      try {
+        response = await fetch(apiUrl('api/ollama/chat'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: room.llm.ollamaUrl, model: room.llm.ollamaModel, messages }),
+          signal: controller.signal,
+        })
+      } catch (err) {
+        if (err.name === 'AbortError') throw err
+        return await this.callOllamaDirect(messages, timeoutMs)
+      }
+      if (response.status === 404) return await this.callOllamaDirect(messages, timeoutMs)
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(data.error || '連不到這台電腦的 Ollama')
       if (!String(data.text || '').trim()) throw new Error('Ollama 沒有回覆')
       return data.text
     } catch (err) {
       if (err.name === 'AbortError') throw new Error('連線逾時，請稍後再試')
+      throw err
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  async callOllamaDirect(messages, timeoutMs) {
+    const room = this.room
+    const url = cleanUrl(room.llm.ollamaUrl)
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), timeoutMs)
+    try {
+      const response = await fetch(`${url}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: room.llm.ollamaModel,
+          messages,
+          stream: false,
+          options: { temperature: 0.4 },
+        }),
+        signal: controller.signal,
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(data.error || `Ollama 錯誤 ${response.status}`)
+      const text = data.message?.content || ''
+      if (!String(text).trim()) throw new Error('Ollama 沒有回覆')
+      return text
+    } catch (err) {
+      if (err.name === 'AbortError') throw new Error('連線逾時，請稍後再試')
+      if (/Failed to fetch|NetworkError|Load failed/i.test(String(err?.message || err))) {
+        throw new Error('連不到這台電腦的 Ollama。請先啟動它；若瀏覽器擋住，請讓 Ollama 允許這個網站。')
+      }
       throw err
     } finally {
       clearTimeout(timer)
@@ -1165,11 +1184,8 @@ export class CloudHost {
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) {
-        const detail = data.error?.message || `Gemini 錯誤 ${response.status}`
-        if (response.status === 401 || response.status === 403) {
-          throw new Error(`${clip(detail, 180)}。若用 Google 帳號，請確認這個帳號可以在專案 ${this.config.projectId} 使用 Gemini。`)
-        }
-        throw new Error(clip(detail, 300))
+        const detail = String(data.error?.message || `Gemini 錯誤 ${response.status}`).replace(/AIza[\w-]+/g, '***')
+        throw new Error(clip(detail, 180))
       }
       const text = data.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('') || ''
       if (!text.trim()) throw new Error('Gemini 沒有回覆')
