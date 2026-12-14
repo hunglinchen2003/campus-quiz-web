@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1e4a3a">
+  <title>校園投影</title>
+  <script>
+    (function () {
+      var path = location.pathname
+      path = path.replace(/\/(join|board)\/[^/]+$/, '')
+      path = path.replace(/\/(join|board)$/, '')
+      path = path.replace(/\/(index|join|board)\.html$/, '')
+      if (!path.endsWith('/')) path += '/'
+      var base = document.createElement('base')
+      base.href = path
+      document.head.appendChild(base)
+    })()
+  </script>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body class="board">
+  <div id="toast" class="toast" hidden role="status"></div>
+  <div id="missing" class="panel missing" hidden>
+    <h1>還沒有接到老師畫面</h1>
+    <p>請從老師頁按「另開投影」，或用老師給的投影連結打開。</p>
+  </div>
+  <div id="app" hidden>
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo" aria-hidden="true"></span>
+        <div>
+          <strong id="top-class">校園</strong>
+          <small>投影畫面</small>
+        </div>
+      </div>
+      <div class="top-meta">
+        <span class="pill">代碼 <b id="top-code">----</b></span>
+        <span class="pill" id="top-count">0 人</span>
+      </div>
+      <button id="full-btn" class="btn" type="button">全螢幕</button>
+    </header>
+    <div class="main-col">
+      <div id="campus"></div>
+      <div id="stage"></div>
+    </div>
+  </div>
+  <script type="module" src="js/board.js"></script>
+</body>
+</html>

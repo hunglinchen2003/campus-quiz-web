@@ -1,0 +1,47 @@
+{
+  "rules": {
+    "campusQuiz": {
+      "rooms": {
+        "$code": {
+          ".read": "auth != null && data.child('ownerUid').val() === auth.uid",
+          "ownerUid": {
+            ".read": "auth != null",
+            ".write": "auth != null && newData.val() === auth.uid && (!data.exists() || data.val() === auth.uid)"
+          },
+          "createdAt": {
+            ".read": "auth != null",
+            ".write": "auth != null && root.child('campusQuiz/rooms/'+$code+'/ownerUid').val() === auth.uid"
+          },
+          "public": {
+            ".read": "auth != null",
+            ".write": "auth != null && root.child('campusQuiz/rooms/'+$code+'/ownerUid').val() === auth.uid"
+          },
+          "host": {
+            ".read": "auth != null && root.child('campusQuiz/rooms/'+$code+'/ownerUid').val() === auth.uid",
+            ".write": "auth != null && root.child('campusQuiz/rooms/'+$code+'/ownerUid').val() === auth.uid"
+          },
+          "members": {
+            "$uid": {
+              ".read": "auth != null && (auth.uid === $uid || root.child('campusQuiz/rooms/'+$code+'/ownerUid').val() === auth.uid)",
+              ".write": "auth != null && root.child('campusQuiz/rooms/'+$code+'/ownerUid').val() === auth.uid"
+            }
+          },
+          "notices": {
+            "$uid": {
+              ".read": "auth != null && auth.uid === $uid",
+              ".write": "auth != null && root.child('campusQuiz/rooms/'+$code+'/ownerUid').val() === auth.uid",
+              ".validate": "!newData.exists() || (newData.isString() && newData.val().length > 0 && newData.val().length <= 80)"
+            }
+          },
+          "inbox": {
+            ".read": "auth != null && root.child('campusQuiz/rooms/'+$code+'/ownerUid').val() === auth.uid",
+            "$push": {
+              ".write": "auth != null && (root.child('campusQuiz/rooms/'+$code+'/ownerUid').val() === auth.uid || (!data.exists() && newData.child('uid').val() === auth.uid))",
+              ".validate": "!newData.exists() || (newData.child('uid').val() === auth.uid && newData.child('type').val().matches(/^(join|answer|ask|leave)$/) && (!newData.child('text').exists() || (newData.child('text').isString() && newData.child('text').val().length <= 120)) && (!newData.child('nickname').exists() || (newData.child('nickname').isString() && newData.child('nickname').val().length <= 10)))"
+            }
+          }
+        }
+      }
+    }
+  }
+}

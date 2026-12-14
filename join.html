@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#8fd0ea">
+  <title>加入校園</title>
+  <script>
+    (function () {
+      var path = location.pathname
+      path = path.replace(/\/(join|board)\/[^/]+$/, '')
+      path = path.replace(/\/(join|board)$/, '')
+      path = path.replace(/\/(index|join|board)\.html$/, '')
+      if (!path.endsWith('/')) path += '/'
+      var base = document.createElement('base')
+      base.href = path
+      document.head.appendChild(base)
+    })()
+  </script>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body class="student">
+  <div id="toast" class="toast" hidden role="status"></div>
+  <div class="phone" id="phone">
+    <div id="campus"></div>
+    <div id="join-card" class="panel">
+      <div id="code-step">
+        <p class="eyebrow">加入校園</p>
+        <h1>輸入房間代碼</h1>
+        <label>代碼<input id="code-input" maxlength="6" autocapitalize="characters" autocomplete="off"></label>
+        <button class="btn accent" id="code-go" type="button">下一步</button>
+      </div>
+      <form id="nick-form" hidden>
+        <p class="eyebrow" id="join-class">校園</p>
+        <h1>取一個暱稱</h1>
+        <label>暱稱<input id="nick" maxlength="10" required placeholder="例如小雨" autocomplete="off"></label>
+        <p>膚色</p>
+        <div id="skins" class="swatches"></div>
+        <p>衣服顏色</p>
+        <div id="colors" class="swatches"></div>
+        <p>造型</p>
+        <div id="looks" class="looks"></div>
+        <button class="btn accent" type="submit">走進校園</button>
+      </form>
+    </div>
+    <div id="play" hidden>
+      <header class="play-bar">
+        <div>
+          <strong id="me-name">同學</strong>
+          <small id="me-score">0 分</small>
+        </div>
+        <div class="play-meta">
+          <span id="me-rank"></span>
+          <button id="mute" class="btn tiny" type="button">開啟音效</button>
+          <button id="leave" class="btn tiny" type="button">離開</button>
+        </div>
+      </header>
+      <div id="stage"></div>
+    </div>
+  </div>
+  <script type="module" src="js/student.js"></script>
+</body>
+</html>

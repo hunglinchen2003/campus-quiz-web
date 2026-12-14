@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1e4a3a">
+  <title>校園搶答</title>
+  <script>
+    (function () {
+      var path = location.pathname
+      path = path.replace(/\/(join|board)\/[^/]+$/, '')
+      path = path.replace(/\/(join|board)$/, '')
+      path = path.replace(/\/(index|join|board)\.html$/, '')
+      if (!path.endsWith('/')) path += '/'
+      var base = document.createElement('base')
+      base.href = path
+      document.head.appendChild(base)
+    })()
+  </script>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body class="host booting">
+  <div id="toast" class="toast" hidden role="status"></div>
+  <button id="exit-project" class="exit-project btn" type="button">結束投影</button>
+  <div id="boot">
+    <div id="boot-campus"></div>
+    <form id="create-form" class="panel create-card">
+      <p class="eyebrow">互動校園</p>
+      <h1>把教室變成一座校園</h1>
+      <p class="lead">同學用手機加入，小人會在校園裡走來走去。你出十題讓他們搶答，成績公布後還能把提問交給 AI 彙整。</p>
+      <label>課堂名稱<input id="class-name" maxlength="12" value="榕光校園" required></label>
+      <label>老師怎麼稱呼<input id="teacher-name" maxlength="10" value="老師" required></label>
+      <fieldset class="mode-pick">
+        <legend>主機</legend>
+        <label class="radio"><input type="radio" name="host-mode" value="local" checked> 這台電腦（同一個 Wi-Fi）</label>
+        <label class="radio"><input type="radio" name="host-mode" value="firebase"> Firebase（換電腦也能繼續）</label>
+      </fieldset>
+      <div id="boot-firebase" hidden>
+        <label>Firebase 網頁設定
+          <textarea id="boot-firebase-config" rows="6" spellcheck="false" placeholder="貼上 firebaseConfig"></textarea>
+        </label>
+        <p class="hint">啟用 Google 登入、匿名登入和 Realtime Database，並發布 <a href="database.rules.json">database.rules.json</a>。這段設定只存在這台瀏覽器。同學用畫面上的連結加入。</p>
+      </div>
+      <button class="btn accent" type="submit">建立校園</button>
+      <button class="btn" id="resume-btn" type="button" hidden>回到剛才的課堂</button>
+      <button class="btn" id="resume-cloud" type="button" hidden>回到 Firebase 課堂</button>
+    </form>
+  </div>
+  <div id="app" hidden>
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo" aria-hidden="true"></span>
+        <div>
+          <strong id="top-class">校園</strong>
+          <small id="top-teacher">老師</small>
+        </div>
+      </div>
+      <div class="top-meta">
+        <span class="pill" id="conn-pill">連線中</span>
+        <span class="pill">代碼 <b id="top-code">----</b></span>
+        <span class="pill" id="top-count">0 人</span>
+      </div>
+      <div class="top-actions">
+        <button id="open-board" class="btn" type="button">另開投影</button>
+        <button id="project-btn" class="btn" type="button">投影此頁</button>
+        <button id="drawer-btn" class="btn accent" type="button">控制台</button>
+      </div>
+    </header>
+    <div class="workspace">
+      <div class="main-col">
+        <div id="campus"></div>
+        <div id="stage"></div>
+      </div>
+      <aside id="drawer" class="drawer">
+        <div class="drawer-tabs">
+          <button type="button" data-tab="quiz" class="on">題目</button>
+          <button type="button" data-tab="people">同學</button>
+          <button type="button" data-tab="settings">設定</button>
+        </div>
+        <div class="drawer-body">
+          <section data-panel="quiz">
+            <div class="row-between">
+              <h2>十題搶答</h2>
+            </div>
+            <div class="row sample-row">
+              <select id="sample-set" aria-label="範例題庫"></select>
+              <button id="load-sample" class="btn tiny" type="button">載入這份</button>
+            </div>
+            <p id="quiz-progress" class="hint">先完成第 1 題，或從題庫載入十題。載入會換成這十題。</p>
+            <div id="editor"></div>
+            <p class="hint">答對得 500 到 1000 分，越快越高。快捷鍵：空白鍵開始或結束，N 下一題，S 彙整，P 投影。進行中的正解會隱藏。</p>
+          </section>
+          <section data-panel="people" hidden>
+            <div class="row-between">
+              <h2>在校園裡</h2>
+              <button id="bot-btn" class="btn tiny" type="button">加入 5 位示範同學</button>
+            </div>
+            <ul id="roster"></ul>
+            <h2>這一題的提問</h2>
+            <p class="hint">投影上看不到原文。確認內容合適後，再按彙整提問。</p>
+            <ul id="ask-list"></ul>
+          </section>
+          <section data-panel="settings" hidden>
+            <h2>課堂</h2>
+            <label>課堂名稱<input id="edit-class" maxlength="12"></label>
+            <label>老師稱呼<input id="edit-teacher" maxlength="10"></label>
+            <label>每題秒數
+              <select id="edit-time">
+                <option>10</option>
+                <option>15</option>
+                <option selected>20</option>
+                <option>30</option>
+                <option>45</option>
+                <option>60</option>
+              </select>
+            </label>
+            <label class="check"><input id="show-counts" type="checkbox" checked> 作答中顯示各區人數</label>
+            <p id="firebase-state" class="hint">目前由這台電腦當主機，同學要連同一個 Wi-Fi。</p>
+            <button id="save-meta" class="btn" type="button">儲存課堂設定</button>
+            <h2>彙整提問的 AI</h2>
+            <label class="radio"><input type="radio" name="llm" value="ollama" checked> 這台電腦的 Ollama</label>
+            <label class="radio"><input type="radio" name="llm" value="gemini"> Gemini API 金鑰</label>
+            <label class="radio"><input type="radio" name="llm" value="google"> Gemini（Google 帳號）</label>
+            <div id="ollama-fields">
+              <label>位址<input id="ollama-url" value="http://127.0.0.1:11434" spellcheck="false"></label>
+              <label>模型<input id="ollama-model" value="qwen2.5" spellcheck="false"></label>
+              <p class="hint">請先在這台電腦啟動 Ollama，並執行 ollama pull qwen2.5。中文建議用 Qwen。</p>
+            </div>
+            <div id="gemini-fields" hidden>
+              <label>API 金鑰<input id="gemini-key" type="password" autocomplete="off" placeholder="貼上後按儲存" spellcheck="false"></label>
+              <label class="check"><input id="clear-key" type="checkbox"> 清除已存的金鑰</label>
+              <p id="key-state" class="hint">尚未設定金鑰</p>
+              <label>模型<input id="gemini-model" value="gemini-2.5-flash" spellcheck="false"></label>
+              <p class="hint">金鑰只留在這台電腦的記憶體，不會寫進檔案，也不會傳給同學。測試失敗時，改成你的金鑰能用的模型名稱。</p>
+            </div>
+            <div id="google-fields" hidden>
+              <p class="hint">用老師的 Google 帳號呼叫 Gemini，不需要 API 金鑰。額度算在你貼上的 Firebase 專案。權杖只留在這個分頁，重新整理後要再授權。模型請用 gemini-2.5-flash 或 gemini-2.5-flash-lite。</p>
+              <button id="reauth-google" class="btn" type="button">用 Google 授權 Gemini</button>
+              <p id="google-state" class="hint">尚未授權</p>
+            </div>
+            <div class="row">
+              <button id="save-llm" class="btn" type="button">儲存 AI 設定</button>
+              <button id="test-llm" class="btn" type="button">測試連線</button>
+            </div>
+            <p id="llm-test-result" class="hint"></p>
+            <h2>這一輪</h2>
+            <button id="reset-round" class="btn danger" type="button">分數歸零，回到等待</button>
+            <button id="new-room" class="btn danger" type="button">建立新的校園</button>
+          </section>
+        </div>
+      </aside>
+    </div>
+  </div>
+  <script type="module" src="js/teacher.js"></script>
+</body>
+</html>
