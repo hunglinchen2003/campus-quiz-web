@@ -149,6 +149,11 @@ function showFlashLite(on) {
   const note = document.getElementById('llm-flash')
   if (pick) pick.hidden = on
   if (note) note.hidden = !on
+  const link = document.getElementById('ai-enable')
+  if (link) {
+    const project = loadFirebaseSettings()?.projectId || 'classroom-738f3'
+    link.href = `https://console.cloud.google.com/apis/library/firebasevertexai.googleapis.com?project=${encodeURIComponent(project)}`
+  }
   if (!on) return
   const radio = document.querySelector('input[name="llm"][value="google"]')
   if (radio) radio.checked = true
@@ -306,7 +311,7 @@ async function startFirebase(resume) {
   cloud?.stop()
   let host
   try {
-    const { CloudHost } = await import('./cloud.js?v=10')
+    const { CloudHost } = await import('./cloud.js?v=11')
     host = new CloudHost(config)
     bindCloud(host)
     if (resume) await host.resume(savedCloud)

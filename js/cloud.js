@@ -931,25 +931,20 @@ export class CloudHost {
     const keys = []
     if (room.llm.geminiKey) keys.push(room.llm.geminiKey)
     if (this.config.apiKey && !keys.includes(this.config.apiKey)) keys.push(this.config.apiKey)
-    let denied = false
     for (const key of keys) {
       try {
         return await this.callGeminiRest(prompt, timeoutMs, system, key)
       } catch (err) {
         if (err?.message === '連線逾時，請稍後再試') throw err
-        if (/403|401|permission|denied|blocked|API key/i.test(String(err?.message || err))) denied = true
-        else throw err
       }
     }
     try {
       return await this.callFlashLite(prompt, timeoutMs, system)
     } catch (err) {
       if (err?.message === '連線逾時，請稍後再試') throw err
-      denied = true
     }
-    if (!denied) throw new Error('Gemini 2.5 Flash-Lite 沒有回覆')
     const project = this.config.projectId
-    throw new Error(`這個 Firebase 專案還沒開放 Gemini。請打開下面的頁面按「啟用」，等一分鐘再按測試：https://console.cloud.google.com/apis/library/generativelanguage.googleapis.com?project=${project}`)
+    throw new Error(`Gemini 被拒絕。請打開這個頁面按「啟用」，等一分鐘再按測試：https://console.cloud.google.com/apis/library/firebasevertexai.googleapis.com?project=${project}`)
   }
 
   async callGeminiRest(prompt, timeoutMs, system, apiKey) {
@@ -997,8 +992,7 @@ export class CloudHost {
       return text
     } catch (err) {
       if (err?.message === '連線逾時，請稍後再試') throw err
-      const detail = clip(String(err?.message || err).replace(/AIza[\w-]+/g, '***'), 180)
-      throw new Error(`Gemini 2.5 Flash-Lite 沒有叫到。請到 Firebase 主控台開啟 AI Logic。${detail}`)
+      throw new Error('Gemini 2.5 Flash-Lite 沒有權限')
     }
   }
 
