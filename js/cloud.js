@@ -1024,14 +1024,19 @@ export class CloudHost {
         last = String(err?.message || err)
       }
     }
-    try {
-      return await this.callFlashLite(prompt, timeoutMs, system)
-    } catch (err) {
-      if (err?.message === '連線逾時，請稍後再試') throw err
-      last = String(err?.message || err)
+    throw new Error(this.geminiDenied(last))
+  }
+
+  geminiDenied(message) {
+    const text = String(message || '').replace(/AIza[\w-]+/g, '***')
+    const project = this.config.projectId
+    if (/blocked|API key not valid|referrer|referer/i.test(text)) {
+      return `Firebase 金鑰還不能呼叫 Gemini。請打開 https://console.cloud.google.com/apis/credentials?project=${project} ，編輯網頁金鑰，把 Generative Language API 加進允許清單。`
     }
-    const detail = clip(last.replace(/AIza[\w-]+/g, '***'), 80)
-    throw new Error(detail ? `Gemini 還沒連上。${detail}` : 'Gemini 還沒連上')
+    if (/403|permission|denied|SERVICE_DISABLED/i.test(text)) {
+      return `請打開 https://console.cloud.google.com/apis/library/generativelanguage.googleapis.com?project=${project} 按啟用，等一分鐘再測。`
+    }
+    return clip(text, 120) || 'Gemini 還沒連上'
   }
 
   async prepareAppCheck() {
