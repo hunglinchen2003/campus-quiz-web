@@ -83,7 +83,7 @@ function resultBanner(me) {
   if (!me) return null
   if (me.lastCorrect === true) return el('div', { class: 'result-banner good', text: `答對了！這題 +${me.lastGain || 0}` })
   if (me.lastCorrect === false) return el('div', { class: 'result-banner bad', text: '這題答錯了' })
-  return el('div', { class: 'result-banner miss', text: '時間到，這題未作答' })
+  return el('div', { class: 'result-banner miss', text: '這題沒答對' })
 }
 
 export class StageView {
@@ -131,7 +131,7 @@ export class StageView {
       this.lockedChoice = null
       this.body.replaceChildren(this.renderBody(state))
       this.bindBody()
-      if (this.mode === 'student' && state.me?.answered) this.applyLock(state.me.choice)
+      if (this.mode === 'student' && Number.isInteger(state.me?.choice)) this.showPick(state.me.choice)
     } else {
       this.patch(state)
     }
@@ -217,7 +217,7 @@ export class StageView {
     } else if (state.phase === 'question') {
       const node = this.body.querySelector('[data-answered]')
       if (node) node.textContent = `${state.answeredCount} / ${state.playerCount} 人已作答`
-      if (this.mode === 'student' && state.me?.answered) this.applyLock(state.me.choice)
+      if (this.mode === 'student' && Number.isInteger(state.me?.choice)) this.showPick(state.me.choice)
     } else if (state.phase === 'stats' || state.phase === 'finished') {
       const slot = this.body.querySelector('[data-llm]')
       if (slot) slot.replaceChildren(renderLlm(state, this.mode))
@@ -308,7 +308,7 @@ export class StageView {
       const correct = state.people.filter((person) => person.lastCorrect === true).length
       const wrong = state.people.filter((person) => person.lastCorrect === false).length
       const miss = state.people.length - correct - wrong
-      box.append(el('p', { class: 'hint', text: `答對 ${correct} 人 · 答錯 ${wrong} 人 · 未作答 ${miss} 人` }))
+      box.append(el('p', { class: 'hint', text: `答對 ${correct} 人 · 答錯 ${wrong} 人 · 沒答對 ${miss} 人` }))
       const fast = state.people.find((person) => person.fastest)
       if (fast) box.append(el('p', { class: 'fast-line', text: `搶答王：${fast.nickname}` }))
       box.append(this.bars(state))
@@ -394,9 +394,8 @@ export class StageView {
     this.body.querySelectorAll('.opt').forEach((button) => {
       if (button.tagName !== 'BUTTON') return
       button.addEventListener('click', () => {
-        if (this.lockedChoice != null) return
         const choice = Number(button.dataset.choice)
-        this.applyLock(choice)
+        this.showPick(choice)
         this.onPick(choice)
       })
     })
@@ -413,14 +412,14 @@ export class StageView {
     }
   }
 
-  applyLock(choice) {
+  showPick(choice) {
     this.lockedChoice = choice
     this.body.querySelectorAll('.opt').forEach((button, index) => {
-      button.disabled = true
+      button.disabled = false
       button.classList.toggle('picked', index === choice)
     })
     const note = this.body.querySelector('[data-picked]')
-    if (note) note.textContent = '答案已送出，等老師公布'
+    if (note && Number.isInteger(choice)) note.textContent = `已選 ${LETTERS[choice]}，時間結束前可以改`
   }
 }
 

@@ -2,7 +2,7 @@ import { Campus } from './campus.js?v=9'
 import { SAMPLE_SETS } from './samples.js'
 import { Clock, Socket } from './net.js?v=7'
 import { el, loadJSON, toast } from './dom.js'
-import { StageView } from './widgets.js?v=9'
+import { StageView } from './widgets.js?v=10'
 import { loadFirebaseSettings, parseFirebaseConfig, readJoinKey, saveFirebaseSettings } from './firebase-config.js?v=2'
 import { apiUrl, pageUrl } from './site.js'
 
@@ -302,7 +302,7 @@ async function startFirebase(resume) {
   cloud?.stop()
   let host
   try {
-    const { CloudHost } = await import('./cloud.js?v=18')
+    const { CloudHost } = await import('./cloud.js?v=19')
     host = new CloudHost(config)
     bindCloud(host)
     if (resume) await host.resume(savedCloud)

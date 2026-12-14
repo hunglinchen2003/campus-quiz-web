@@ -5,7 +5,7 @@ import { COLORS, GENDERS, HAIRS, SKINS } from './looks.js?v=5'
 import { Clock, Socket } from './net.js'
 import { loadJSON, toast } from './dom.js'
 import { createAudio } from './sound.js'
-import { burst, StageView } from './widgets.js?v=9'
+import { burst, StageView } from './widgets.js?v=10'
 
 const clock = new Clock()
 const sock = new Socket()
@@ -247,7 +247,7 @@ async function bootCloud(key) {
   showNick()
   document.getElementById('join-class').textContent = '正在連上 Firebase'
   try {
-    const { CloudStudent } = await import('./cloud.js?v=9')
+    const { CloudStudent } = await import('./cloud.js?v=19')
     cloudStudent = new CloudStudent(key)
     cloudStudent.on(takeMessage)
     await cloudStudent.start()

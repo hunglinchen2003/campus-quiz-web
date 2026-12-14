@@ -751,7 +751,7 @@ export class CloudHost {
       return
     }
     if (item.type === 'answer') {
-      this.record(player, Number(item.choice))
+      this.record(player, Number(item.choice), item.at)
       return
     }
     if (item.type === 'ask') {
@@ -819,7 +819,7 @@ export class CloudHost {
       }
       if (this.applyStoredAsks(player, item)) changed = true
       const stored = room.live ? item.answers?.[room.live.index] : null
-      if (stored && !player.answers[room.live.index]) {
+      if (stored && this.needsScore(player, stored)) {
         if (this.record(player, Number(stored.choice), stored.at)) changed = false
       }
     }
@@ -885,7 +885,7 @@ export class CloudHost {
     for (const [uid, item] of Object.entries(this.remotePlayers || {})) {
       const player = room.players.find((itemPlayer) => itemPlayer.id === uid)
       const stored = item?.answers?.[room.live.index]
-      if (!player || !stored || player.answers[room.live.index]) continue
+      if (!player || !stored || !this.needsScore(player, stored)) continue
       this.record(player, Number(stored.choice), stored.at)
     }
   }
@@ -944,22 +944,30 @@ export class CloudHost {
     return active.every((player) => player.answers[room.live.index])
   }
 
+  needsScore(player, stored) {
+    const room = this.room
+    if (!room?.live || room.phase !== 'question') return false
+    const prev = player.answers[room.live.index]
+    return !prev || prev.choice !== Number(stored.choice)
+  }
+
   record(player, choice, at) {
     const room = this.room
     if (!room.live || (room.phase !== 'question' && room.phase !== 'stats')) return false
     const index = room.live.index
-    if (player.answers[index]) return false
     if (!Number.isInteger(choice) || choice < 0 || choice > 3) return false
     const start = room.live.startedAt || room.phaseAt
     const elapsed = Math.max(0, (Number(at) || Date.now()) - start)
     if (elapsed > room.timeLimit * 1000 + 1500) return false
+    const prev = player.answers[index]
+    if (prev && (prev.choice === choice || room.phase !== 'question')) return false
+    if (prev) player.score = Math.max(0, player.score - (prev.gain || 0))
     const correct = choice === room.live.correctIndex
     const ratio = Math.min(1, Math.max(0, elapsed / (room.timeLimit * 1000)))
     const gain = correct ? Math.round(1000 - 500 * ratio) : 0
     player.answers[index] = { choice, elapsed, correct, gain }
     player.score += gain
-    if (room.phase === 'question' && this.allLocked()) this.endQuestion()
-    else this.publish()
+    this.publish()
     return true
   }
 
@@ -1400,7 +1408,8 @@ export class CloudStudent {
         if (this.publicState?.phase !== 'question' || !Number.isInteger(index)) throw new Error('現在不能作答')
         const choice = Number(msg.choice)
         if (!Number.isInteger(choice) || choice < 0 || choice > 3) return
-        await this.writeOwn(`${base}/answers/${index}`, { choice, at: Date.now() }, { type: 'answer', choice })
+        const at = Date.now()
+        await this.writeOwn(`${base}/answers/${index}`, { choice, at }, { type: 'answer', choice, at })
         return
       }
       if (msg.type === 'student:ask') {
