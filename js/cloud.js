@@ -1,6 +1,7 @@
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js'
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInAnonymously } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js'
 import { getDatabase, ref, set, update, get, onChildAdded, remove, onValue, push } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js'
+import { getAI, getGenerativeModel, GoogleAIBackend } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-ai.js'
 import { makeJoinKey } from './firebase-config.js'
 import { apiUrl, pageUrl } from './site.js'
 
@@ -91,6 +92,19 @@ function strip(value) {
   return JSON.parse(JSON.stringify(value))
 }
 
+function withTimeout(promise, ms) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('連線逾時，請稍後再試')), ms)
+    promise.then((value) => {
+      clearTimeout(timer)
+      resolve(value)
+    }, (err) => {
+      clearTimeout(timer)
+      reject(err)
+    })
+  })
+}
+
 function mapFirebaseError(err) {
   const code = String(err?.code || '')
   const message = String(err?.message || '')
@@ -123,8 +137,6 @@ function googleProvider() {
   const provider = new GoogleAuthProvider()
   provider.addScope('openid')
   provider.addScope('email')
-  provider.addScope('https://www.googleapis.com/auth/cloud-platform.read-only')
-  provider.addScope('https://www.googleapis.com/auth/generative-language.retriever')
   provider.setCustomParameters({ prompt: 'select_account' })
   return provider
 }
@@ -354,10 +366,10 @@ function freshRoom(code, className, teacherName, joinUrl) {
     gatherAt: 0,
     live: null,
     llm: {
-      provider: 'ollama',
+      provider: 'google',
       ollamaUrl: 'http://127.0.0.1:11434',
       ollamaModel: 'qwen2.5',
-      geminiModel: 'gemini-2.5-flash',
+      geminiModel: 'gemini-2.5-flash-lite',
       geminiKey: '',
     },
     llmResults: {},
@@ -395,6 +407,8 @@ export class CloudHost {
     this.stopped = true
     this.inboxOff?.()
     this.inboxOff = null
+    this.playersOff?.()
+    this.playersOff = null
     if (this.room) {
       clearTimeout(this.room.timer)
       for (const timer of this.room.botTimers) clearTimeout(timer)
@@ -404,32 +418,13 @@ export class CloudHost {
   async create({ className, teacherName }) {
     await this.signIn(true)
     const db = this.db
-    let code = ''
-    for (let i = 0; i < 6; i += 1) {
-      const next = newCode()
-      const snap = await get(ref(db, `campusQuiz/rooms/${next}/ownerUid`))
-      if (!snap.exists()) {
-        code = next
-        break
-      }
-    }
-    if (!code) throw new Error('目前開不了新的校園')
+    const code = newCode()
     const key = makeJoinKey(this.config, code)
     const room = freshRoom(code, cleanTitle(className, 12, '榕光校園'), cleanTitle(teacherName, 10, '老師'), pageUrl('join.html', key))
     this.addBots(room)
     room.googleToken = this.googleToken || ''
     this.room = room
     this.base = `campusQuiz/rooms/${code}`
-    let persisted = true
-    let writeError = ''
-    try {
-      await set(ref(db, `${this.base}/ownerUid`), this.uid)
-      await update(ref(db, this.base), { createdAt: Date.now() })
-    } catch (err) {
-      persisted = false
-      writeError = mapFirebaseError(err)
-    }
-    this.listen()
     this.emit({
       type: 'welcome',
       role: 'host',
@@ -438,8 +433,30 @@ export class CloudHost {
       className: room.className,
       teacherName: room.teacherName,
       projectId: this.config.projectId,
-      persisted,
+      persisted: false,
     })
+    let persisted = false
+    let writeError = ''
+    try {
+      await set(ref(db, `${this.base}/ownerUid`), this.uid)
+      await update(ref(db, this.base), { createdAt: Date.now() })
+      persisted = true
+    } catch (err) {
+      writeError = mapFirebaseError(err)
+    }
+    this.listen()
+    if (persisted) {
+      this.emit({
+        type: 'welcome',
+        role: 'host',
+        code,
+        key,
+        className: room.className,
+        teacherName: room.teacherName,
+        projectId: this.config.projectId,
+        persisted: true,
+      })
+    }
     this.publish()
     if (writeError) this.emit({ type: 'error', message: writeError })
   }
@@ -449,35 +466,10 @@ export class CloudHost {
     const code = String(saved?.code || '')
     const key = saved?.key || makeJoinKey(this.config, code)
     this.base = `campusQuiz/rooms/${code}`
-    let snap
-    try {
-      snap = await get(ref(this.db, this.base))
-    } catch (err) {
-      throw new Error(mapFirebaseError(err))
-    }
-    const data = snap.val()
-    if (!data?.host || data.ownerUid !== this.uid) throw new Error('找不到這間 Firebase 課堂，或你不是建立的人')
-    const room = freshRoom(code, data.host.className, data.host.teacherName, pageUrl('join.html', key))
-    room.timeLimit = cleanLimit(data.host.timeLimit) || 20
-    room.showZoneCounts = data.host.showZoneCounts !== false
-    room.questions = Array.isArray(data.host.questions) ? data.host.questions.map(cleanQuestion) : room.questions
-    room.phase = data.host.phase || 'lobby'
-    room.phaseAt = Number(data.host.phaseAt) || Date.now()
-    room.gatherAt = Number(data.host.gatherAt) || 0
-    room.live = data.host.live || null
-    room.llm = { ...room.llm, ...(data.host.llm || {}), geminiKey: '' }
-    room.llmResults = data.host.llmResults || {}
-    room.players = Array.isArray(data.host.players) ? data.host.players.map((player) => ({
-      ...player,
-      connected: player.isBot ? true : player.connected !== false,
-      answers: player.answers || {},
-      asks: player.asks || {},
-      score: Number(player.score) || 0,
-    })) : []
+    const room = freshRoom(code, cleanTitle(saved?.className, 12, '榕光校園'), cleanTitle(saved?.teacherName, 10, '老師'), pageUrl('join.html', key))
     room.googleToken = this.googleToken || ''
     this.room = room
-    this.listen()
-    this.emit({
+    const welcome = (persisted) => this.emit({
       type: 'welcome',
       role: 'host',
       code,
@@ -485,7 +477,45 @@ export class CloudHost {
       className: room.className,
       teacherName: room.teacherName,
       projectId: this.config.projectId,
+      persisted,
     })
+    welcome(false)
+    let data = null
+    try {
+      data = (await get(ref(this.db, this.base))).val()
+    } catch (err) {
+      this.listen()
+      this.publish()
+      this.emit({ type: 'error', message: mapFirebaseError(err) })
+      return
+    }
+    if (data?.ownerUid && data.ownerUid !== this.uid) {
+      this.emit({ type: 'error', message: '找不到這間 Firebase 課堂，或你不是建立的人', code: 'NO_ROOM' })
+      return
+    }
+    if (data?.host) {
+      room.className = cleanTitle(data.host.className, 12, room.className)
+      room.teacherName = cleanTitle(data.host.teacherName, 10, room.teacherName)
+      room.timeLimit = cleanLimit(data.host.timeLimit) || 20
+      room.showZoneCounts = data.host.showZoneCounts !== false
+      room.questions = Array.isArray(data.host.questions) ? data.host.questions.map(cleanQuestion) : room.questions
+      room.phase = data.host.phase || 'lobby'
+      room.phaseAt = Number(data.host.phaseAt) || Date.now()
+      room.gatherAt = Number(data.host.gatherAt) || 0
+      room.live = data.host.live || null
+      room.llmResults = data.host.llmResults || {}
+      room.players = Array.isArray(data.host.players) ? data.host.players.map((player) => ({
+        ...player,
+        connected: player.isBot ? true : player.connected !== false,
+        answers: player.answers || {},
+        asks: player.asks || {},
+        score: Number(player.score) || 0,
+      })) : []
+    } else this.addBots(room)
+    room.llm.provider = 'google'
+    room.llm.geminiModel = 'gemini-2.5-flash-lite'
+    this.listen()
+    welcome(true)
     this.restoreClock()
     this.publish()
   }
@@ -502,6 +532,12 @@ export class CloudHost {
       const item = snap.val()
       remove(snap.ref).catch(() => {})
       if (item) this.takeInbox(item)
+    }, (err) => {
+      this.emit({ type: 'error', message: mapFirebaseError(err) })
+    })
+    this.playersOff?.()
+    this.playersOff = onValue(ref(this.db, `${this.base}/players`), (snap) => {
+      this.syncPlayers(snap.val() || {})
     }, (err) => {
       this.emit({ type: 'error', message: mapFirebaseError(err) })
     })
@@ -673,6 +709,99 @@ export class CloudHost {
     this.publish()
   }
 
+  syncPlayers(raw) {
+    this.remotePlayers = raw && typeof raw === 'object' ? raw : {}
+    const room = this.room
+    if (!room || this.stopped) return
+    let changed = false
+    for (const [uid, item] of Object.entries(this.remotePlayers)) {
+      if (!item || typeof item !== 'object') continue
+      const player = this.ensureRemotePlayer(uid, item)
+      if (!player) continue
+      if (item.left) {
+        if (player.connected) {
+          player.connected = false
+          changed = true
+        }
+        continue
+      }
+      if (!player.connected) {
+        player.connected = true
+        changed = true
+      }
+      if (this.applyStoredAsks(player, item)) changed = true
+      const stored = room.live ? item.answers?.[room.live.index] : null
+      if (stored && !player.answers[room.live.index]) {
+        if (this.record(player, Number(stored.choice), stored.at)) changed = false
+      }
+    }
+    if (changed) this.publish()
+  }
+
+  ensureRemotePlayer(uid, item) {
+    const room = this.room
+    const existing = room.players.find((player) => player.id === uid)
+    if (existing) return existing
+    if (item.left) return null
+    const nickname = cleanTitle(item.nickname, 10, '')
+    if (!nickname) return null
+    this.told = this.told || new Set()
+    if (room.players.some((player) => player.nickname === nickname)) {
+      if (!this.told.has(`${uid}:nick`)) {
+        this.told.add(`${uid}:nick`)
+        this.notice(uid, '已經有人用這個暱稱')
+      }
+      return null
+    }
+    if (room.players.length >= 60) {
+      if (!this.told.has(`${uid}:full`)) {
+        this.told.add(`${uid}:full`)
+        this.notice(uid, '這間校園已經滿了')
+      }
+      return null
+    }
+    const player = {
+      id: uid,
+      nickname,
+      look: LOOKS.has(item.look) ? item.look : 'short',
+      color: COLORS.has(item.color) ? item.color : '#e25b45',
+      skin: SKINS.has(item.skin) ? item.skin : '#f6d3b0',
+      gender: GENDERS.has(item.gender) ? item.gender : 'other',
+      isBot: false,
+      connected: true,
+      score: 0,
+      answers: {},
+      asks: {},
+    }
+    room.players.push(player)
+    update(ref(this.db, this.base), { [`notices/${uid}`]: null }).catch(() => {})
+    return player
+  }
+
+  applyStoredAsks(player, item) {
+    const index = askIndex(this.room)
+    if (index < 0 || !item.asks?.[index]) return false
+    const incoming = Object.values(item.asks[index])
+      .map((entry) => clip(entry?.text || '', 120))
+      .filter(Boolean)
+      .slice(0, 2)
+    const current = player.asks[index] || []
+    if (incoming.length === current.length && incoming.every((text, number) => text === current[number])) return false
+    player.asks[index] = incoming
+    return true
+  }
+
+  scoreStoredAnswers() {
+    const room = this.room
+    if (!room?.live) return
+    for (const [uid, item] of Object.entries(this.remotePlayers || {})) {
+      const player = room.players.find((itemPlayer) => itemPlayer.id === uid)
+      const stored = item?.answers?.[room.live.index]
+      if (!player || !stored || player.answers[room.live.index]) continue
+      this.record(player, Number(stored.choice), stored.at)
+    }
+  }
+
   clearTimers() {
     const room = this.room
     clearTimeout(room.timer)
@@ -704,8 +833,10 @@ export class CloudHost {
     this.clearTimers()
     room.phase = 'question'
     room.phaseAt = Date.now()
+    room.live.startedAt = room.phaseAt
     room.timer = setTimeout(() => this.endQuestion(), room.timeLimit * 1000)
     this.scheduleBots()
+    this.scoreStoredAnswers()
     this.publish()
   }
 
@@ -725,20 +856,21 @@ export class CloudHost {
     return active.every((player) => player.answers[room.live.index])
   }
 
-  record(player, choice) {
+  record(player, choice, at) {
     const room = this.room
-    if (room.phase !== 'question' || !room.live) return false
+    if (!room.live || (room.phase !== 'question' && room.phase !== 'stats')) return false
     const index = room.live.index
     if (player.answers[index]) return false
     if (!Number.isInteger(choice) || choice < 0 || choice > 3) return false
-    const elapsed = Date.now() - room.phaseAt
-    if (elapsed < 0 || elapsed > room.timeLimit * 1000 + 1500) return false
+    const start = room.live.startedAt || room.phaseAt
+    const elapsed = Math.max(0, (Number(at) || Date.now()) - start)
+    if (elapsed > room.timeLimit * 1000 + 1500) return false
     const correct = choice === room.live.correctIndex
     const ratio = Math.min(1, Math.max(0, elapsed / (room.timeLimit * 1000)))
     const gain = correct ? Math.round(1000 - 500 * ratio) : 0
     player.answers[index] = { choice, elapsed, correct, gain }
     player.score += gain
-    if (this.allLocked()) this.endQuestion()
+    if (room.phase === 'question' && this.allLocked()) this.endQuestion()
     else this.publish()
     return true
   }
@@ -790,9 +922,33 @@ export class CloudHost {
 
   async callModel(prompt, timeoutMs, system) {
     const room = this.room
-    if (room.llm.provider === 'google') return this.callGemini(prompt, timeoutMs, system, true)
-    if (room.llm.provider === 'gemini') return this.callGemini(prompt, timeoutMs, system, false)
-    return this.callOllama(prompt, timeoutMs, system)
+    room.llm.provider = 'google'
+    room.llm.geminiModel = 'gemini-2.5-flash-lite'
+    try {
+      return await this.callFlashLite(prompt, timeoutMs, system)
+    } catch (err) {
+      if (room.llm.geminiKey) return this.callGemini(prompt, timeoutMs, system, false)
+      throw err
+    }
+  }
+
+  async callFlashLite(prompt, timeoutMs, system) {
+    const ai = getAI(appFor(this.config), { backend: new GoogleAIBackend() })
+    const model = getGenerativeModel(ai, {
+      model: 'gemini-2.5-flash-lite',
+      generationConfig: { temperature: 0.4 },
+    })
+    const full = system ? `${system}\n\n${prompt}` : prompt
+    try {
+      const result = await withTimeout(model.generateContent(full), timeoutMs)
+      const text = result.response.text()
+      if (!String(text || '').trim()) throw new Error('Gemini 沒有回覆')
+      return text
+    } catch (err) {
+      if (err?.message === '連線逾時，請稍後再試') throw err
+      const detail = clip(String(err?.message || err).replace(/AIza[\w-]+/g, '***'), 180)
+      throw new Error(`Gemini 2.5 Flash-Lite 沒有叫到。請到 Firebase 主控台開啟 AI Logic。${detail}`)
+    }
   }
 
   async callOllama(prompt, timeoutMs, system) {
@@ -1066,28 +1222,43 @@ export class CloudStudent {
   }
 
   async send(msg) {
-    if (!this.uid) return
-    const body = { uid: this.uid, type: 'join' }
-    if (msg.type === 'student:join') {
-      body.type = 'join'
-      body.nickname = clip(msg.nickname, 10)
-      body.look = msg.look
-      body.color = msg.color
-      body.skin = msg.skin
-      body.gender = msg.gender
-    } else if (msg.type === 'student:answer') {
-      body.type = 'answer'
-      body.choice = Number(msg.choice)
-    } else if (msg.type === 'student:ask') {
-      body.type = 'ask'
-      body.text = clip(msg.text, 120)
-    } else if (msg.type === 'student:leave') {
-      body.type = 'leave'
-    } else return
+    if (!this.uid || !this.db) return
+    const base = `campusQuiz/rooms/${this.key.code}/players/${this.uid}`
     try {
-      await push(ref(this.db, `campusQuiz/rooms/${this.key.code}/inbox`), body)
+      if (msg.type === 'student:join') {
+        const nickname = clip(msg.nickname, 10)
+        if (!nickname) throw new Error('請先填暱稱')
+        await update(ref(this.db, base), {
+          nickname,
+          look: msg.look || 'short',
+          color: msg.color || '#e25b45',
+          skin: msg.skin || '#f6d3b0',
+          gender: msg.gender || 'other',
+          joinedAt: Date.now(),
+          left: null,
+        })
+        return
+      }
+      if (msg.type === 'student:answer') {
+        const index = this.publicState?.question?.index
+        if (this.publicState?.phase !== 'question' || !Number.isInteger(index)) throw new Error('現在不能作答')
+        const choice = Number(msg.choice)
+        if (!Number.isInteger(choice) || choice < 0 || choice > 3) return
+        await update(ref(this.db, `${base}/answers/${index}`), { choice, at: Date.now() })
+        return
+      }
+      if (msg.type === 'student:ask') {
+        const index = this.publicState?.question?.index
+        const phase = this.publicState?.phase
+        if ((phase !== 'stats' && phase !== 'finished') || !Number.isInteger(index)) throw new Error('等成績公布後再提問')
+        const text = clip(msg.text, 120)
+        if (!text) return
+        await push(ref(this.db, `${base}/asks/${index}`), { text, at: Date.now() })
+        return
+      }
+      if (msg.type === 'student:leave') await update(ref(this.db, base), { left: true })
     } catch (err) {
-      this.emit({ type: 'error', message: mapFirebaseError(err) })
+      this.emit({ type: 'error', message: err?.code ? mapFirebaseError(err) : (err.message || '作答沒有寫進 Firebase') })
     }
   }
 }

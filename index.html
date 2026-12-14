@@ -18,7 +18,7 @@
     })()
   </script>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/app.css?v=5">
+  <link rel="stylesheet" href="css/app.css?v=6">
 </head>
 <body class="host booting">
   <div id="toast" class="toast" hidden role="status"></div>
@@ -40,7 +40,7 @@
         <label>Firebase 網頁設定
           <textarea id="boot-firebase-config" rows="8" spellcheck="false" placeholder="貼上 firebaseConfig，或整段 script 也可以"></textarea>
         </label>
-        <p class="hint">啟用 Google 登入、匿名登入和 Realtime Database，並發布 <a href="database.rules.json">database.rules.json</a>。這段設定只存在這台瀏覽器。同學用畫面上的連結加入。</p>
+        <p class="hint">啟用 Google 登入、匿名登入和 Realtime Database，並重新發布 <a href="database.rules.json">database.rules.json</a>。學生的登入和作答會存在 Firebase。這段設定只存在這台瀏覽器。同學用畫面上的連結加入。</p>
       </div>
       <p id="boot-error" class="warn" hidden></p>
       <button class="btn accent" type="submit">建立校園</button>
@@ -83,7 +83,7 @@
           <p id="cloud-error" class="warn" hidden></p>
           <section data-panel="quiz">
             <div class="row-between">
-              <h2>十題搶答</h2>
+              <h2>題庫控制台</h2>
             </div>
             <div class="row sample-row">
               <select id="sample-set" aria-label="範例題庫"></select>
@@ -121,6 +121,8 @@
             <p id="firebase-state" class="hint">目前由這台電腦當主機，同學要連同一個 Wi-Fi。</p>
             <button id="save-meta" class="btn" type="button">儲存課堂設定</button>
             <h2>彙整提問的 AI</h2>
+            <p id="llm-flash" class="hint" hidden>Firebase 課堂的提問彙整使用 Google Gemini 2.5 Flash-Lite。請到 Firebase 主控台開啟 AI Logic。學生的登入和每一題的選項會寫進 Firebase。</p>
+            <div id="llm-pick">
             <label class="radio"><input type="radio" name="llm" value="ollama" checked> 這台電腦的 Ollama</label>
             <label class="radio"><input type="radio" name="llm" value="gemini"> Gemini API 金鑰</label>
             <label class="radio"><input type="radio" name="llm" value="google"> Gemini（Google 帳號）</label>
@@ -133,13 +135,14 @@
               <label>API 金鑰<input id="gemini-key" type="password" autocomplete="off" placeholder="貼上後按儲存" spellcheck="false"></label>
               <label class="check"><input id="clear-key" type="checkbox"> 清除已存的金鑰</label>
               <p id="key-state" class="hint">尚未設定金鑰</p>
-              <label>模型<input id="gemini-model" value="gemini-2.5-flash" spellcheck="false"></label>
+              <label>模型<input id="gemini-model" value="gemini-2.5-flash-lite" spellcheck="false"></label>
               <p class="hint">金鑰只留在這台電腦的記憶體，不會寫進檔案，也不會傳給同學。測試失敗時，改成你的金鑰能用的模型名稱。</p>
             </div>
             <div id="google-fields" hidden>
-              <p class="hint">用老師的 Google 帳號呼叫 Gemini，不需要 API 金鑰。額度算在你貼上的 Firebase 專案。權杖只留在這個分頁，重新整理後要再授權。模型請用 gemini-2.5-flash 或 gemini-2.5-flash-lite。</p>
+              <p class="hint">Firebase 課堂固定使用 Gemini 2.5 Flash-Lite。</p>
               <button id="reauth-google" class="btn" type="button">用 Google 授權 Gemini</button>
               <p id="google-state" class="hint">尚未授權</p>
+            </div>
             </div>
             <div class="row">
               <button id="save-llm" class="btn" type="button">儲存 AI 設定</button>
@@ -154,6 +157,6 @@
       </aside>
     </div>
   </div>
-  <script type="module" src="js/teacher.js?v=5"></script>
+  <script type="module" src="js/teacher.js?v=6"></script>
 </body>
 </html>

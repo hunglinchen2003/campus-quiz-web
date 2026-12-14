@@ -1,4 +1,4 @@
-import { Campus } from './campus.js?v=5'
+import { Campus } from './campus.js?v=6'
 import { SAMPLE_SETS } from './samples.js'
 import { Clock, Socket } from './net.js'
 import { el, loadJSON, toast } from './dom.js'
@@ -144,6 +144,19 @@ function readLlm() {
   }
 }
 
+function showFlashLite(on) {
+  const pick = document.getElementById('llm-pick')
+  const note = document.getElementById('llm-flash')
+  if (pick) pick.hidden = on
+  if (note) note.hidden = !on
+  if (!on) return
+  const radio = document.querySelector('input[name="llm"][value="google"]')
+  if (radio) radio.checked = true
+  const model = document.getElementById('gemini-model')
+  if (model) model.value = 'gemini-2.5-flash-lite'
+  syncLlmFields()
+}
+
 function syncLlmFields() {
   const provider = document.querySelector('input[name="llm"]:checked')?.value
   document.getElementById('ollama-fields').hidden = provider !== 'ollama'
@@ -209,6 +222,7 @@ function backToBoot() {
   document.body.classList.remove('projecting', 'drawer-closed')
   stage?.destroy()
   stage = null
+  showFlashLite(webOnly)
   if (campus) campus.destroy()
   campus = new Campus(document.getElementById('boot-campus'), clock)
   paintBootResume()
@@ -239,6 +253,7 @@ function bindCloud(host) {
       connected = true
       paintConn()
       enterApp()
+      showFlashLite(true)
       const banner = document.getElementById('cloud-error')
       if (banner && msg.persisted !== false) banner.hidden = true
       return
@@ -289,7 +304,7 @@ async function startFirebase(resume) {
   cloud?.stop()
   let host
   try {
-    const { CloudHost } = await import('./cloud.js?v=5')
+    const { CloudHost } = await import('./cloud.js?v=6')
     host = new CloudHost(config)
     bindCloud(host)
     if (resume) await host.resume(savedCloud)
@@ -586,6 +601,7 @@ function useWebVersion() {
   sock.stop()
   if (entered && !session?.token && !session?.cloud) backToBoot()
   document.querySelector('.mode-pick').hidden = true
+  showFlashLite(true)
   document.querySelector('input[name="host-mode"][value="firebase"]').checked = true
   const lead = document.querySelector('.lead')
   if (lead) lead.textContent = '這是網頁版，不用安裝。貼上 Firebase 設定就能開課，同學用連結加入。'

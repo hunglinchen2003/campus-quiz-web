@@ -33,6 +33,24 @@
               ".validate": "!newData.exists() || (newData.isString() && newData.val().length > 0 && newData.val().length <= 80)"
             }
           },
+          "players": {
+            "$uid": {
+              ".read": "auth != null && (auth.uid === $uid || root.child('campusQuiz/rooms/'+$code+'/ownerUid').val() === auth.uid)",
+              ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (newData.child('nickname').isString() && newData.child('nickname').val().length > 0 && newData.child('nickname').val().length <= 10))",
+              "answers": {
+                "$index": {
+                  ".validate": "!newData.exists() || (newData.child('choice').isNumber() && newData.child('choice').val() >= 0 && newData.child('choice').val() <= 3 && newData.child('at').isNumber())"
+                }
+              },
+              "asks": {
+                "$index": {
+                  "$push": {
+                    ".validate": "!newData.exists() || (newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 120)"
+                  }
+                }
+              }
+            }
+          },
           "inbox": {
             ".read": "auth != null && root.child('campusQuiz/rooms/'+$code+'/ownerUid').val() === auth.uid",
             "$push": {
